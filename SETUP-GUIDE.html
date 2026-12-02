@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1Click Tiles · Setup guide</title>
+<style>
+  :root { --brand:#0f6e6e; --ink:#111827; --ink2:#4b5563; --muted:#6b7280; --line:#e2e7ee; --soft:#eef6f5; --warn:#fff4d6; --warnink:#6b4800; --bg:#f6f8fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { background: linear-gradient(140deg,#0b4f4f,#0f6e6e 55%,#16202a); color:#fff; border-radius:18px; padding:28px 24px; }
+  header h1 { margin:0 0 6px; font-size:28px; }
+  header p { margin:0; opacity:.92; }
+  h2 { font-size:21px; margin:36px 0 10px; display:flex; align-items:center; gap:10px; }
+  h2 .n { width:32px; height:32px; border-radius:50%; background:var(--brand); color:#fff; display:grid; place-items:center; font-size:15px; flex:none; }
+  h3 { font-size:17px; margin:22px 0 6px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:12px 0; }
+  ol, ul { padding-left: 22px; } li { margin: 6px 0; }
+  .btn { display:inline-block; background:#eef1f5; border:1px solid #cdd5df; border-radius:7px; padding:0 7px; font-weight:600; font-size:14.5px; white-space:nowrap; }
+  code, .code { font-family: ui-monospace,Menlo,Consolas,monospace; background:#eef1f5; border-radius:6px; padding:1px 6px; font-size:14px; }
+  .note { background:var(--soft); border-radius:12px; padding:12px 16px; margin:12px 0; color:#0a4d4d; }
+  .warn { background:var(--warn); border-radius:12px; padding:12px 16px; margin:12px 0; color:var(--warnink); }
+  .files { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px; }
+  .files .card { margin:0; }
+  .files b { display:block; font-size:16px; }
+  .files span { color:var(--ink2); font-size:14.5px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12.5px; text-transform:uppercase; letter-spacing:.4px; }
+  .big { font-size:20px; font-weight:800; }
+  .muted { color:var(--muted); }
+  @media print { body { background:#fff; } .card { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>1Click Tiles — setup guide</h1>
+  <p>Sani Steels Pvt Ltd · Varmora &amp; ICON · every device in step with one Google Sheet</p>
+</header>
+
+<div class="warn"><b>Already running 1Click Tiles? This update needs two steps, in this order.</b>
+Your Sheet, your staff, their PINs and every saved quotation are kept — nothing is deleted. New tabs (<b>Visits</b>, <b>Attendance</b>, <b>DeleteRequests</b>) and any new columns are created automatically the first time the new code runs.
+<ol style="margin:8px 0 0">
+  <li><b>Update the code in your Sheet.</b> Open the Sheet → <b>Extensions → Apps Script</b> → select all the old code and delete it → paste the new <b>Code.gs</b> → <b>Save</b> → <b>Deploy → Manage deployments → ✎ (pencil) → Version: New version → Deploy</b>. <b>The web app URL does not change</b>, so nothing on any phone needs re-pointing.</li>
+  <li><b>Update the app.</b> Netlify → <b>Deploys</b> → drag the new <b>1ClickTiles.html</b> onto the page. Every phone picks it up next time it is opened.</li>
+</ol>
+<p style="margin:8px 0 0">Do step 1 first. If the app is updated before the Sheet, the new reception screens will report an unknown action until the Apps Script is redeployed.</p></div>
+
+<h2><span class="n">✓</span>What you have</h2>
+<div class="files">
+  <div class="card"><b>1ClickTiles.html</b><span>The software. One file — opens in Chrome on a phone or computer. It holds no data, only the address of your Sheet.</span></div>
+  <div class="card"><b>Code.gs</b><span>Goes inside your Google Sheet. It creates every tab and serves the app's data.</span></div>
+  <div class="card"><b>This guide</b><span>One-time setup takes about 10 minutes. Staff need no Google account at all.</span></div>
+</div>
+
+<div class="warn"><b>Use a personal Gmail account for the Sheet</b> (for example 1clickplanet@gmail.com). Company Google Workspace accounts are often blocked from sharing a web app with "Anyone", which the app needs. Your staff never sign in to Google — only to the app, with their Staff ID and PIN.</div>
+
+<h2><span class="n">1</span>Create the Google Sheet and paste the code</h2>
+<div class="card"><ol>
+  <li>On a computer, sign in to Google with the account above and open <b>sheets.new</b> — a blank Sheet opens. Name it <b>1Click Tiles Data</b>.</li>
+  <li>In the menu, click <span class="btn">Extensions</span> → <span class="btn">Apps Script</span>. A code editor opens in a new tab.</li>
+  <li>Click <b>Untitled project</b> at the top and rename it <b>1Click Tiles</b>.</li>
+  <li>Select everything in the editor (<code>Ctrl+A</code>) and delete it.</li>
+  <li>Open <b>Code.gs</b> from this package in Notepad, select all, copy, and paste it into the editor.</li>
+  <li>Click the save icon <span class="btn">💾</span> (or <code>Ctrl+S</code>).</li>
+</ol></div>
+
+<h2><span class="n">2</span>Publish it as a web app</h2>
+<div class="card"><ol>
+  <li>Top right, click <span class="btn">Deploy</span> → <span class="btn">New deployment</span>.</li>
+  <li>Next to <b>Select type</b>, click the gear <span class="btn">⚙</span> → <span class="btn">Web app</span>.</li>
+  <li>Description: <code>1Click Tiles</code></li>
+  <li><b>Execute as:</b> <span class="btn">Me</span></li>
+  <li><b>Who has access:</b> <span class="btn">Anyone</span> &nbsp;<span class="muted">(not "Anyone with Google account")</span></li>
+  <li>Click <span class="btn">Deploy</span>, then <span class="btn">Authorize access</span> and choose your account.</li>
+  <li>Google shows <b>"Google hasn't verified this app"</b>. This is normal — it is your own script. Click <span class="btn">Advanced</span> → <span class="btn">Go to 1Click Tiles (unsafe)</span> → <span class="btn">Allow</span>.</li>
+  <li>Copy the <b>Web app URL</b>. It looks like <code>https://script.google.com/macros/s/AKfy…/exec</code>. Click <span class="btn">Done</span>.</li>
+</ol>
+<div class="note">You don't need to create any tabs. The first time the app connects, the script builds them all: <b>Guide, Quotes, Edits, Products, Users, Flags, Activity, Settings</b>.</div></div>
+
+<h2><span class="n">3</span>Connect the app and sign in as admin</h2>
+<div class="card"><ol>
+  <li>On the computer, double-click <b>1ClickTiles.html</b> (open it with Chrome or Edge).</li>
+  <li>Paste the Web app URL and click <span class="btn">Connect</span>.</li>
+  <li>Sign in with <b>Staff ID</b> <span class="big">ADMIN</span> and <b>PIN</b> <span class="big">1234</span>.</li>
+  <li>The app asks you to choose your own PIN. Do it now — don't reuse 1234.</li>
+  <li>The app offers to <b>load the price list</b>. Click <span class="btn">Load 4,905 products</span>. It takes about a minute; the products then appear in the <b>Products</b> tab of your Sheet.</li>
+  <li>Open <b>Settings</b> in the app and fill in your company phone, GSTIN, address and monthly target. These print on every quotation.</li>
+</ol></div>
+
+<h2><span class="n">4</span>Add your staff (up to 25)</h2>
+<div class="card"><ol>
+  <li>In the app, open <b>Staff</b> → <span class="btn">Add staff</span>.</li>
+  <li>The Staff ID is suggested for you (S01, S02, …) along with a random PIN. Enter the name and mobile number.</li>
+  <li>Choose whether they <b>can edit rates</b> and whether they <b>can see DP and margin</b>.</li>
+  <li>Click <span class="btn">Add staff</span>, then give the Staff ID and PIN shown to that person. By default they choose their own PIN at first sign-in.</li>
+</ol>
+<p class="muted">Suspended accounts still count towards the 25. Delete an account to free its slot — its quotations and history stay in every report.</p></div>
+
+<h2><span class="n">5</span>Give the app to your staff</h2>
+<div class="card">
+<h3>Option A — share the file (simplest)</h3>
+<ol>
+  <li>In the app, open <b>Settings</b> → <span class="btn">Download app for staff</span>. This saves <b>1ClickTiles-SaniSteels.html</b>, which has your Sheet's address built in.</li>
+  <li>Send that file on WhatsApp or email. Staff open it in <b>Chrome</b> and go straight to sign-in — no setup.</li>
+</ol>
+<p class="muted">Sharing the file never shares or changes any data. Every copy reads the same live Sheet, so everyone always sees the same numbers.</p>
+<h3>Option B — host it on a link (best on phones, and what we recommend)</h3>
+<ol>
+  <li>In the app, open <b>Settings</b> → <span class="btn">Download app for staff</span> to get the file with your Sheet's address built in.</li>
+  <li>On a computer, go to <b>drop.netlify.com</b> and drag that file onto the page. It is free and needs no account for a first upload.</li>
+  <li>You get a link like <code>https://your-name.netlify.app</code>. Send that link to your staff on WhatsApp.</li>
+  <li>Staff tap the link, then in Chrome tap <b>⋮ → Add to Home screen</b> (or <b>Create shortcut</b>). On an iPhone it must be <b>Safari</b> → Share → <b>Add to Home Screen</b>; Chrome on iPhone cannot do it.</li>
+</ol>
+<p class="muted"><b>Why this is the better option.</b> To update the app later you drag the new file onto the same Netlify site, and <b>every phone gets the new version the next time it is opened</b> — no reinstalling, no re-sending files. It also avoids the problem where WhatsApp's own file viewer blocks the app from reaching the Sheet.</p>
+<p class="muted"><b>Is a public link safe?</b> Yes. The link only serves the app's screen. The code is scrambled, every copy still needs a Staff ID and PIN, and all data lives in your Google Sheet behind your Google account — never in the file.</p>
+</div>
+
+<h2><span class="n">6</span>How it works day to day</h2>
+<div class="card"><table>
+  <tr><th>Feature</th><th>What happens</th></tr>
+  <tr><td><b>Auto-sync</b></td><td>Every device checks the Sheet every 5 seconds. A quotation saved on one phone appears on the admin's screen within seconds. The pill at the top shows <b>Live</b>, <b>Syncing</b> or <b>Offline</b>.</td></tr>
+  <tr><td><b>Offline</b></td><td>Quotations saved without signal are kept on the phone and reach the Sheet automatically when the signal returns — exactly once.</td></tr>
+  <tr><td><b>Rate editing</b></td><td>On a quotation line, tap <b>Rate</b>, enter the new rate and choose a reason. Staff can be allowed or blocked in Staff. A rate below DP needs an admin's ID and PIN.</td></tr>
+  <tr><td><b>Two quotations</b></td><td>Printing asks which copy you want.<br><b>Customer copy</b> — what you hand over or send. It shows the rate you are quoting and nothing about how you got there: no edited-rate marks, no list rates, no trade prices.<br><b>Company copy</b> — for you and the billing team. Edited rates are marked three ways (banner, ★ tag with the list rate struck out, and an audit box naming who changed each rate, when, by how much and why), plus a <b>margin and giveaway box</b>: the value at list price, what was quoted, what was given away and whether it came from rate cuts or discounts, the dealer-price total and the margin. It is stamped INTERNAL so it can never be mistaken for the customer's copy. Only people allowed to see DP can print it.</td></tr>
+  <tr><td><b>Customers</b></td><td>Every quotation grouped by the person it was written for. Two quotations typed as "Ramesh Kumar" and "R. Kumar" on the same phone number count as one customer. Search by name, phone or site; open anyone to see everything they have been quoted; start a new quotation with their details already filled in, or repeat their last one.</td></tr>
+  <tr><td><b>Favourites &amp; recent tiles</b></td><td>The quote page opens on your own shortlist instead of an empty search box. Tiles you quote appear there automatically, and ★ <b>Star</b> on any tile keeps it there for good. Each salesperson has their own list on their own phone.</td></tr>
+  <tr><td><b>Room calculator</b></td><td>On the quote page the Area row offers <b>Sq.ft</b>, <b>L × W</b> (feet and inches), <b>Sq.m</b>, <b>Rooms</b> (several rooms, each length × width, added up) and <b>Boxes</b>. No mental arithmetic at the counter.</td></tr>
+  <tr><td><b>Themes</b></td><td>Settings → <b>Appearance</b>: Teal, Premium (charcoal and gold) or Bright (daylight showroom). Each person picks their own on their own phone.</td></tr>
+  <tr><td><b>Below DP</b></td><td>A line priced under dealer price <b>cannot be saved</b> without an approval. The salesperson calls an admin or co-admin, who enters their own Staff ID and PIN on that device and types the remark explaining the price. The remark is stored in <b>the approver's name</b> and printed on the company copy with the time. There is no setting to switch this off.</td></tr>
+  <tr><td><b>Co-Admin</b></td><td>Staff → add or edit a person → role <b>Co-Admin</b>. They can approve below-DP pricing and write its remark when you are busy, and nothing else — no staff management, no settings, no activation key. Demote or suspend them and any approval they already gave stops working at once.</td></tr>
+  <tr><td><b>Reception</b></td><td>A separate role for the guest desk with <b>no link to the sales team at all</b>: no quotation, price, margin or sales report ever reaches their phone, and no salesperson sees a guest record. Reception gets its own menu — Guest desk, Visit log, Follow-ups, Attendance, Footfall reports. You get <b>10 reception accounts, counted separately</b> from your 25 sales seats.</td></tr>
+  <tr><td><b>Guest desk</b></td><td>Check a visitor in and the app issues a visit code. Send a <b>welcome</b> or <b>thank-you</b> on WhatsApp from seven ready-written messages (including one in Assamese), with your image, Instagram and Google review link built in. Mark a review asked or given, hand over a gift, then check the guest out with an outcome and a follow-up. Warns if the same mobile visited in the last 30 days.</td></tr>
+  <tr><td><b>Attendance</b></td><td>Pick a date and branch, tap "everyone present", adjust the exceptions. <b>Search by name and filter</b> by status, late-only, or “not marked yet” — that last one is how you find who is still missing at the end of the day. Times read as <b>9:12 AM</b> rather than 09:12. The report and the download always carry the <b>whole</b> roll call, never only what the filter is showing. Anyone past your cut-off time is flagged late automatically. Produces a clean WhatsApp report — present in time order, then Absent / Leave / Week-off, then totals — with send, copy and download, plus a month view with per-person totals and CSV.</td></tr>
+  <tr><td><b>Reception setup</b></td><td>Reception → <b>Reception setup</b>: branches, website, Instagram, Google review link, WhatsApp number, welcome and thank-you images (<b>up to 5 MB</b> — the file is uploaded to your Google Drive and shared by link, because WhatsApp can only show an image it can fetch from a public address), which message template is in use, every dropdown list, the staff roster per branch, and the attendance cut-off and grace.</td></tr>
+  <tr><td><b>Reception Admin</b></td><td>A second desk role. They run the <b>whole</b> reception section, <b>Reception setup included</b> — links, images, templates, every dropdown list, the roster and the attendance cut-off are all theirs. They cannot touch a company setting such as the GST rate or the sales target, and they <b>cannot delete a guest record</b>. They raise a request with a reason; it appears under Reception → <b>Delete requests</b>, and only you can approve it. Approving removes the record for good; rejecting leaves it untouched. Reception Admin uses one of the ten desk seats.</td></tr>
+  <tr><td><b>Visit log</b></td><td>Search across name, mobile, code, area, address, who attended and remarks. Filter by date (with presets), branch, source, interest, visitor type, state, outcome, who attended, review, gift, follow-up and consent — all combining, with the active filters shown as chips and a one-tap clear. <b>CSV and PDF both export exactly what the filter is showing</b>, never everything.</td></tr>
+  <tr><td><b>Footfall PDF</b></td><td>From the Visit log, <b>Download PDF</b> produces a Daily Footfall Report — a written summary, the day's figures, a guest-journey funnel, the sales team table, what they came for and where they came from, then the full visitor log. It saves as <b>1Click Reception Desk</b>.</td></tr>
+  <tr><td><b>Sending on WhatsApp</b></td><td>Two buttons, because no website can send a WhatsApp message by itself. <b>Send on WhatsApp</b> opens that guest's chat with the message ready — you press send. <b>Share with image</b> attaches the picture itself and lets you pick the chat. The app shows you the exact number it will open before you tap.</td></tr>
+  <tr><td><b>Edit log</b></td><td>Reports → <b>Edit log</b>: every change by every person — rate, discount, quantity, wastage, customer, products, settings — with staff ID, name, date, time and quotation number. Includes a "who edits what" grid.</td></tr>
+  <tr><td><b>Staff analytics</b></td><td>Reports → <b>Staff analytics</b>: leaderboard, value, average quote, brand mix, rate-edit percentage, discounts, margin and working hours for each person. Click a person for their full profile.</td></tr>
+  <tr><td><b>Error reports</b></td><td>Staff report a wrong price or box count from any product. The admin fixes it, rejects it, or gives the staff member 30, 45 or 60 minutes to correct it themselves.</td></tr>
+  <tr><td><b>Customer view</b></td><td>The 👁 button hides DP and margin before turning the screen to a customer. Leaving it needs the password — <b>4100</b> by default; change it in Settings.</td></tr>
+</table></div>
+
+<h2><span class="n">7</span>Your data in the Sheet</h2>
+<div class="card"><ul>
+  <li><b>Quotes</b> — one row per quotation: number, date, time, staff ID, staff name, customer, totals, and whether a rate was edited.</li>
+  <li><b>Edits</b> — the complete audit log.</li>
+  <li><b>Products</b> — prices in rupees. You may type new prices straight into this tab; every device updates within 5 seconds and the change is recorded in Edits as "typed in the Sheet".</li>
+  <li><b>Users</b>, <b>Flags</b>, <b>Activity</b>, <b>Settings</b> — staff, error reports, the activity feed, and options.</li>
+</ul>
+<div class="warn">Don't rename tabs, change the header row, delete rows, or edit the grey <b>_rev</b> column — the app depends on them. Don't share the Sheet itself with staff; they only need the app.</div></div>
+
+<h2><span class="n">?</span>If something goes wrong</h2>
+<div class="card"><table>
+  <tr><th>Problem</th><th>Fix</th></tr>
+  <tr><td>"Could not connect"</td><td>Check the URL ends in <code>/exec</code>, and that the deployment's <b>Who has access</b> is <b>Anyone</b> (Deploy → Manage deployments).</td></tr>
+  <tr><td>Admin forgot the PIN</td><td>Open the Sheet → menu <b>1Click Tiles</b> → <b>Reset ADMIN PIN to 1234</b>. (Reload the Sheet if the menu isn't there.)</td></tr>
+  <tr><td>Staff member locked out</td><td>After 5 wrong PINs an ID is locked for 5 minutes. Or reset their PIN in <b>Staff</b>.</td></tr>
+  <tr><td>Changed Code.gs and nothing happened</td><td>Deploy → Manage deployments → ✎ → Version <b>New version</b> → Deploy. The URL stays the same.</td></tr>
+  <tr><td>Pasted many prices into the Sheet</td><td>In the app: Settings → <b>Reload all</b> makes every device re-download everything.</td></tr>
+  <tr><td>Where is the web app URL again?</td><td>Sheet menu <b>1Click Tiles</b> → <b>Show web app URL</b>.</td></tr>
+</table></div>
+
+<h2><span class="n">©</span>Your name on it, and locking out copies</h2>
+<div class="card">
+  <h3>Your name — proven by the server</h3>
+  <p style="margin-top:0">In <b>Settings → Built by / licensed to</b>, put your name. It then shows in the app (sidebar and sign-in screen) and on the footer of <b>every printed quotation</b> as "built by …". Because it is stored in your Google account and served from there, a copied file pointed at your Sheet still shows <b>your</b> name — no one can change it to theirs without your Google login.</p>
+  <h3>The code can't be read or edited</h3>
+  <p>The app file <b>1ClickTiles.html</b> is obfuscated — opened in a text editor it is unreadable scramble, so a salesperson cannot read it, change it, or pass it off as their own. (A private, readable copy, <b>1ClickTiles-source.html</b>, is included for you alone — keep it; do not share it.)</p>
+  <h3>Activation key — only the copies you allow will work</h3>
+  <p>Every connection must carry your <b>activation key</b> (Settings → Activation key, e.g. <span class="code">1CT-2NAW-YLCG-…</span>). The staff file you make with <b>Download app for staff</b> already has the key baked in, so staff just sign in. A file someone copies without the key is dead — it stops at an "Activate this app" wall and goes no further.</p>
+  <ul>
+    <li><b>To cut off a leaked or old copy:</b> Settings → Activation key → <b>New key</b>. Every old copy stops working at once. Then <b>Download app for staff</b> again (it bakes in the new key) and share the fresh file.</li>
+    <li><b>To hand-activate one device:</b> give that person the key; they type it on the "Activate this app" screen.</li>
+    <li>You can switch the whole thing off with <b>Require activation</b> if you ever want any copy to connect.</li>
+  </ul>
+  <div class="note">Honest limit: obfuscation and activation make copying and reading <em>impractical</em>, not impossible — a determined expert with the file could still pick at it. What they can never do is read your prices, quotations or customers without a Staff ID and PIN you issued, or put their own name on your work.</div>
+</div>
+
+<h2><span class="n">🔒</span>Security, briefly</h2>
+<div class="card"><ul>
+  <li>PINs are stored only as secure hashes. Nobody — including the admin — can read them from the Sheet.</li>
+  <li>Every change is checked on the server: staff cannot edit products without an admin's edit window, cannot edit rates when it is switched off, and cannot see other staff members' quotations.</li>
+  <li>Who edited a rate, and when, is stamped by the server — not by the phone's clock.</li>
+  <li>"Can see DP" controls what the app shows on screen. It is a display setting, not a lock.</li>
+  <li>Keep the Google account that owns the Sheet secure with 2-step verification: whoever controls it controls all the data.</li>
+</ul></div>
+</div>
+</body>
+</html>
