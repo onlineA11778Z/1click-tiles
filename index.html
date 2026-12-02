@@ -10,6 +10,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230f6e6e'/%3E%3Crect x='5' y='5' width='6' height='6' rx='1' fill='%23fff'/%3E%3Crect x='13' y='5' width='6' height='6' rx='1' fill='%23fff' fill-opacity='.55'/%3E%3Crect x='5' y='13' width='6' height='6' rx='1' fill='%23fff' fill-opacity='.55'/%3E%3Crect x='13' y='13' width='6' height='6' rx='1' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="1Click Tiles">
 <link rel="icon" sizes="192x192" href="icon-192.png">
 <link rel="icon" sizes="512x512" href="icon-512.png">
 <script id="cfg" type="application/json">{"apiUrl":"https://script.google.com/macros/s/AKfycbyFcIkdVag2Mo5eRMOPq04l-HApUAQu8rWL7sLa2O6AJe1DVxIXJZ6EMrfm_C9DRG-sww/exec"}</script>
@@ -3369,7 +3372,12 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
 (function(){
   'use strict';
   // --- Install-to-home-screen support --------------------------------
+  var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var ua = window.navigator.userAgent || '';
+  var isIOS = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/i.test(ua) && 'ontouchend' in document);
+  var isSafari = isIOS && /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
   var deferredPrompt = null;
+
   var btn = document.createElement('button');
   btn.id = 'pwa-install-btn';
   btn.type = 'button';
@@ -3382,9 +3390,42 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
     'padding:9px 16px', 'font:600 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',
     'box-shadow:0 2px 10px rgba(0,0,0,.18)', 'cursor:pointer'
   ].join(';');
-  document.addEventListener('DOMContentLoaded', function(){ document.body.appendChild(btn); });
-  if (document.readyState === 'complete' || document.readyState === 'interactive') {
+
+  var iosTip = document.createElement('div');
+  iosTip.id = 'pwa-ios-tip';
+  iosTip.style.cssText = [
+    'position:fixed', 'inset:0', 'z-index:2147483001', 'display:none',
+    'align-items:flex-start', 'justify-content:center',
+    'background:rgba(0,0,0,.45)', 'padding:16px', 'box-sizing:border-box'
+  ].join(';');
+  iosTip.innerHTML =
+    '<div style="margin-top:64px;max-width:320px;width:100%;background:#fff;color:#111827;' +
+    'border-radius:14px;padding:18px 20px;font:15px/1.5 system-ui,-apple-system,\'Segoe UI\',Roboto,sans-serif;' +
+    'box-shadow:0 10px 30px rgba(0,0,0,.25)">' +
+    '<div style="font-weight:700;margin-bottom:8px;font-size:16px">Install 1Click Tiles</div>' +
+    '<div style="margin-bottom:6px">1. Tap the <b>Share</b> button ' +
+    '<span style="display:inline-block;width:16px;height:16px;vertical-align:-3px;border:1.5px solid #111827;' +
+    'border-radius:3px"></span> in Safari’s toolbar.</div>' +
+    '<div style="margin-bottom:14px">2. Scroll down and tap <b>Add to Home Screen</b>.</div>' +
+    '<button type="button" id="pwa-ios-tip-close" style="width:100%;background:#0f6e6e;color:#fff;border:none;' +
+    'border-radius:8px;padding:10px;font:600 14px/1 inherit;cursor:pointer">Got it</button>' +
+    '</div>';
+
+  function mountInstallUI(){
     document.body.appendChild(btn);
+    document.body.appendChild(iosTip);
+    var closeBtn = document.getElementById('pwa-ios-tip-close');
+    if (closeBtn) closeBtn.addEventListener('click', function(){ iosTip.style.display = 'none'; });
+    iosTip.addEventListener('click', function(e){ if (e.target === iosTip) iosTip.style.display = 'none'; });
+
+    if (!isStandalone && isIOS && isSafari) {
+      // iOS Safari has no install-prompt API — offer manual instructions instead.
+      btn.style.display = 'inline-flex';
+    }
+  }
+  document.addEventListener('DOMContentLoaded', mountInstallUI);
+  if (document.readyState === 'complete' || document.readyState === 'interactive') {
+    mountInstallUI();
   }
 
   window.addEventListener('beforeinstallprompt', function(e){
@@ -3394,10 +3435,15 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
   });
 
   btn.addEventListener('click', function(){
-    if (!deferredPrompt) return;
-    btn.style.display = 'none';
-    deferredPrompt.prompt();
-    deferredPrompt.userChoice.finally(function(){ deferredPrompt = null; });
+    if (deferredPrompt) {
+      btn.style.display = 'none';
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.finally(function(){ deferredPrompt = null; });
+      return;
+    }
+    if (isIOS) {
+      iosTip.style.display = 'flex';
+    }
   });
 
   window.addEventListener('appinstalled', function(){
