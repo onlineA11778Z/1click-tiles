@@ -279,7 +279,12 @@ svg.ic.lg { width: 22px; height: 22px; }
 
 .main { margin-left: var(--side-w); min-height: 100vh; display: flex; flex-direction: column; }
 .topbar {
-  position: sticky; top: 0; z-index: 30; height: var(--top-h); background: var(--surface); border-bottom: 1px solid var(--border);
+  /* top: env(safe-area-inset-top) — not 0 — so this sticks just below the
+     iPhone status bar / Dynamic Island when the app is installed (standalone
+     mode draws under them thanks to viewport-fit=cover), instead of the
+     clock/wifi/battery row overlapping the title and buttons. env() is 0
+     on devices with no inset, so this is a no-op everywhere else. */
+  position: sticky; top: env(safe-area-inset-top); z-index: 30; height: var(--top-h); background: var(--surface); border-bottom: 1px solid var(--border);
   display: flex; align-items: center; gap: 10px; padding: 0 18px;
 }
 .topbar .menu-btn { display: none; }
