@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="1Click Tiles — Sani Steels tile pricing, quotations and staff reports, synced live with Google Sheets.">
 <title>1Click Tiles · Sani Steels</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230f6e6e'/%3E%3Crect x='5' y='5' width='6' height='6' rx='1' fill='%23fff'/%3E%3Crect x='13' y='5' width='6' height='6' rx='1' fill='%23fff' fill-opacity='.55'/%3E%3Crect x='5' y='13' width='6' height='6' rx='1' fill='%23fff' fill-opacity='.55'/%3E%3Crect x='13' y='13' width='6' height='6' rx='1' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3417,6 +3417,20 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
     '#pwa-install-btn .pwa-install-label{display:none}' +
     '}';
   document.head.appendChild(pwaStyle);
+
+  // --- New logo mark -------------------------------------------------
+  // Swaps the in-app sidebar/brandbar badge for the new logo artwork.
+  // Pure CSS: paints over the existing inline SVG tile-glyph rather than
+  // touching the app's own script, so it's safe across every skin.
+  var logoStyle = document.createElement('style');
+  logoStyle.textContent =
+    '.logo-mark,' +
+    ':root[data-skin="premium"] .logo-mark,' +
+    ':root[data-skin="bright"] .logo-mark{' +
+    'background:#01153a url(\'./logo-mark.png\') center/cover no-repeat !important;' +
+    'box-shadow:none !important}' +
+    '.logo-mark svg{display:none !important}';
+  document.head.appendChild(logoStyle);
 
   var iosTip = document.createElement('div');
   iosTip.id = 'pwa-ios-tip';
