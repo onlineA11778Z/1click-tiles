@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Below-DP Approvals · 1Click Tiles</title>
+<link rel="icon" sizes="192x192" href="icon-192.png">
+<style>
+  :root {
+    --bg: #0b1220; --surface: #121a2b; --surface-2: #1a2438; --border: #273252;
+    --text: #e8edf6; --text-2: #9aa7c2; --muted: #6b7694;
+    --brand: #0f9e8f; --brand-strong: #0c8276; --good: #22c55e; --bad: #ef4444; --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 16px);
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .wrap { width: 100%; max-width: 480px; padding-top: 24px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--text-2); font-size: 13px; margin: 0 0 20px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 18px; margin-bottom: 12px;
+  }
+  label { display: block; font-size: 13px; color: var(--text-2); margin-bottom: 6px; }
+  .field { margin-bottom: 14px; }
+  input {
+    width: 100%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 11px 12px; font-size: 15px; font-family: inherit;
+  }
+  input:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
+  button {
+    cursor: pointer; font: inherit; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); padding: 11px 16px; font-weight: 600;
+  }
+  button.primary { background: var(--brand); border-color: var(--brand); color: #04211c; }
+  button.primary:hover { background: var(--brand-strong); }
+  button.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; }
+  .row > button { flex: 1; }
+  .err { color: var(--bad); font-size: 13px; margin-top: 10px; min-height: 16px; }
+  .topline { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .topline .who { font-size: 13px; color: var(--text-2); }
+  .topline .who b { color: var(--text); }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; letter-spacing: .3px; }
+  .badge.open { background: rgba(245,158,11,.15); color: var(--warn); }
+  .badge.approved { background: rgba(34,197,94,.15); color: var(--good); }
+  .badge.rejected { background: rgba(239,68,68,.15); color: var(--bad); }
+  .req-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .req-cust { font-weight: 700; font-size: 15.5px; }
+  .req-meta { color: var(--text-2); font-size: 13px; margin-bottom: 10px; }
+  .req-summary { font-size: 13.5px; color: var(--text); background: var(--surface-2); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; white-space: pre-wrap; }
+  .decided-note { font-size: 13px; color: var(--text-2); margin-top: 8px; }
+  .empty { text-align: center; color: var(--text-2); padding: 40px 10px; }
+  .hidden { display: none !important; }
+  .refresh-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .refresh-row .ts { font-size: 12px; color: var(--muted); }
+  a.link { color: var(--brand); }
+  textarea {
+    width: 100%; background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 10px 11px; font: inherit; resize: vertical; min-height: 60px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="login-view">
+    <h1>Below-DP Approvals</h1>
+    <p class="sub">Sign in with your Staff ID and PIN to see or decide pending requests.</p>
+    <div class="card">
+      <form id="login-form">
+        <div class="field">
+          <label for="f-id">Staff ID</label>
+          <input id="f-id" autocapitalize="characters" autocomplete="off" placeholder="e.g. ADMIN">
+        </div>
+        <div class="field">
+          <label for="f-pin">PIN</label>
+          <input id="f-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off">
+        </div>
+        <div class="field hidden" id="f-key-field">
+          <label for="f-key">Activation key</label>
+          <input id="f-key" placeholder="1CT-XXXX-XXXX-…">
+        </div>
+        <button class="primary" type="submit" id="login-btn" style="width:100%">Sign in</button>
+        <div class="err" id="login-err"></div>
+      </form>
+    </div>
+  </div>
+
+  <div id="list-view" class="hidden">
+    <div class="topline">
+      <div class="who">Signed in as <b id="who-name"></b></div>
+      <button class="ghost" id="logout-btn">Sign out</button>
+    </div>
+    <h1 id="list-title">Pending approvals</h1>
+    <p class="sub" id="list-sub"></p>
+    <div class="refresh-row">
+      <span class="ts" id="ts"></span>
+      <button class="ghost" id="refresh-btn">Refresh</button>
+    </div>
+    <div id="list"></div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var API_URL = 'https://script.google.com/macros/s/AKfycbyFcIkdVag2Mo5eRMOPq04l-HApUAQu8rWL7sLa2O6AJe1DVxIXJZ6EMrfm_C9DRG-sww/exec';
+  var LS = { token: 'dpa-token', appKey: 'dpa-app-key', me: 'dpa-me' };
+
+  function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+
+  var state = {
+    token: lsGet(LS.token),
+    appKey: lsGet(LS.appKey),
+    me: (function () { try { return JSON.parse(lsGet(LS.me) || 'null'); } catch (e) { return null; } })(),
+  };
+
+  function call(action, payload) {
+    var body = Object.assign({ action: action, token: state.token, app_key: state.appKey }, payload || {});
+    return fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.json(); }).then(function (res) {
+      if (!res.ok) { var e = new Error(res.error || 'Something went wrong.'); e.code = res.code; throw e; }
+      return res;
+    });
+  }
+
+  var loginView = document.getElementById('login-view');
+  var listView = document.getElementById('list-view');
+  var loginForm = document.getElementById('login-form');
+  var loginErr = document.getElementById('login-err');
+  var loginBtn = document.getElementById('login-btn');
+  var keyField = document.getElementById('f-key-field');
+  var whoName = document.getElementById('who-name');
+  var listTitle = document.getElementById('list-title');
+  var listSub = document.getElementById('list-sub');
+  var listEl = document.getElementById('list');
+  var tsEl = document.getElementById('ts');
+
+  function showLogin(msg) {
+    listView.classList.add('hidden');
+    loginView.classList.remove('hidden');
+    loginErr.textContent = msg || '';
+  }
+  function showList() {
+    loginView.classList.add('hidden');
+    listView.classList.remove('hidden');
+    whoName.textContent = state.me.name + ' (' + state.me.role + ')';
+    var canDecide = state.me.role === 'admin' || state.me.role === 'coadmin';
+    listTitle.textContent = canDecide ? 'Pending approvals' : 'Your approval requests';
+    listSub.textContent = canDecide
+      ? 'Every below-DP quotation currently waiting on a decision.'
+      : 'Below-DP quotations you have sent for approval.';
+  }
+
+  loginForm.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    loginErr.textContent = '';
+    loginBtn.disabled = true;
+    var staffId = document.getElementById('f-id').value.trim();
+    var pin = document.getElementById('f-pin').value.trim();
+    var key = document.getElementById('f-key').value.trim();
+    if (key) state.appKey = key;
+    call('login', { staffId: staffId, pin: pin, app_key: state.appKey }).then(function (res) {
+      state.token = res.token; state.me = res.me;
+      if (res.app_key) state.appKey = res.app_key;
+      lsSet(LS.token, state.token); lsSet(LS.appKey, state.appKey); lsSet(LS.me, JSON.stringify(state.me));
+      showList();
+      loadList();
+      startTimer();
+    }).catch(function (e) {
+      if (e.code === 'ACTIVATION') {
+        keyField.classList.remove('hidden');
+        loginErr.textContent = 'Ask the admin for the activation key, enter it above, then sign in again.';
+      } else {
+        loginErr.textContent = e.message;
+      }
+    }).finally(function () { loginBtn.disabled = false; });
+  });
+
+  document.getElementById('logout-btn').addEventListener('click', function () {
+    stopTimer();
+    state.token = ''; state.me = null;
+    lsDel(LS.token); lsDel(LS.me);
+    showLogin('');
+  });
+
+  document.getElementById('refresh-btn').addEventListener('click', function () { loadList(); });
+
+  function fmtWhen(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function renderList(requests) {
+    listEl.innerHTML = '';
+    tsEl.textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+    if (!requests.length) {
+      listEl.innerHTML = '<div class="empty">Nothing waiting right now.</div>';
+      return;
+    }
+    var canDecide = state.me.role === 'admin' || state.me.role === 'coadmin';
+    requests.forEach(function (r) {
+      var card = document.createElement('div');
+      card.className = 'card';
+      var badgeClass = r.status === 'open' ? 'open' : (r.status === 'approved' ? 'approved' : 'rejected');
+      var html = '';
+      html += '<div class="req-top"><span class="req-cust"></span><span class="badge ' + badgeClass + '"></span></div>';
+      html += '<div class="req-meta"></div>';
+      html += r.summary ? '<div class="req-summary"></div>' : '';
+      card.innerHTML = html;
+      card.querySelector('.req-cust').textContent = r.customer_name || 'Walk-in customer';
+      card.querySelector('.badge').textContent = r.status;
+      card.querySelector('.req-meta').textContent =
+        (r.quote_no ? r.quote_no + ' · ' : '') + 'asked by ' + r.staff_name + ' · ' + fmtWhen(r.timestamp);
+      if (r.summary) card.querySelector('.req-summary').textContent = r.summary;
+
+      if (r.status === 'open' && canDecide) {
+        var actions = document.createElement('div');
+        actions.className = 'row';
+        actions.style.marginTop = '10px';
+        var approveBtn = document.createElement('button');
+        approveBtn.className = 'primary'; approveBtn.textContent = 'Approve';
+        var rejectBtn = document.createElement('button');
+        rejectBtn.className = 'danger'; rejectBtn.textContent = 'Reject';
+        actions.appendChild(approveBtn); actions.appendChild(rejectBtn);
+        card.appendChild(actions);
+
+        approveBtn.addEventListener('click', function () { decide(r.req_id, true, '', card, [approveBtn, rejectBtn]); });
+        rejectBtn.addEventListener('click', function () {
+          var note = prompt('Why is this being rejected? (shown to ' + r.staff_name + ')') || '';
+          decide(r.req_id, false, note, card, [approveBtn, rejectBtn]);
+        });
+      } else if (r.status !== 'open') {
+        var note = document.createElement('div');
+        note.className = 'decided-note';
+        note.textContent = (r.status === 'approved' ? 'Approved' : 'Rejected') + ' by ' + r.decided_by_name +
+          (r.decision_note ? ' — "' + r.decision_note + '"' : '') + (r.decided_at ? ' · ' + fmtWhen(r.decided_at) : '');
+        card.appendChild(note);
+        if (r.status === 'approved' && !canDecide) {
+          var tip = document.createElement('div');
+          tip.className = 'decided-note';
+          tip.textContent = 'Go back to 1Click Tiles and tap Save again on that quotation — it will go through now.';
+          card.appendChild(tip);
+        }
+      }
+      listEl.appendChild(card);
+    });
+  }
+
+  function decide(reqId, approve, note, card, btns) {
+    btns.forEach(function (b) { b.disabled = true; });
+    call('decideDpApproval', { req_id: reqId, approve: approve, note: note }).then(function () {
+      loadList();
+    }).catch(function (e) {
+      alert(e.message);
+      btns.forEach(function (b) { b.disabled = false; });
+    });
+  }
+
+  function loadList() {
+    call('listDpApprovals', {}).then(function (res) {
+      renderList(res.requests || []);
+    }).catch(function (e) {
+      if (e.code === 'AUTH') { stopTimer(); showLogin('Your session expired. Sign in again.'); return; }
+      tsEl.textContent = 'Could not refresh: ' + e.message;
+    });
+  }
+
+  var timer = null;
+  function startTimer() { stopTimer(); timer = setInterval(loadList, 10000); }
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+  if (state.token && state.me) {
+    showList();
+    loadList();
+    startTimer();
+  } else {
+    showLogin('');
+  }
+})();
+</script>
+</body>
+</html>
