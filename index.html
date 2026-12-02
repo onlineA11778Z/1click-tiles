@@ -3372,6 +3372,9 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
 (function(){
   'use strict';
   // --- Install-to-home-screen support --------------------------------
+  // Docked into the app's own top-actions row (to the left of the sync
+  // pill) instead of a floating fixed button, so it wraps and sizes
+  // exactly like the rest of the topbar on every screen width.
   var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
   var ua = window.navigator.userAgent || '';
   var isIOS = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/i.test(ua) && 'ontouchend' in document);
@@ -3381,15 +3384,11 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
   var btn = document.createElement('button');
   btn.id = 'pwa-install-btn';
   btn.type = 'button';
+  btn.className = 'btn sm primary';
   btn.textContent = 'Install app';
   btn.setAttribute('aria-label', 'Install 1Click Tiles app');
-  btn.style.cssText = [
-    'position:fixed', 'top:12px', 'right:12px', 'z-index:2147483000',
-    'display:none', 'align-items:center', 'gap:6px',
-    'background:#0f6e6e', 'color:#fff', 'border:none', 'border-radius:999px',
-    'padding:9px 16px', 'font:600 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',
-    'box-shadow:0 2px 10px rgba(0,0,0,.18)', 'cursor:pointer'
-  ].join(';');
+  btn.style.display = 'none';
+  btn.style.marginRight = '6px';
 
   var iosTip = document.createElement('div');
   iosTip.id = 'pwa-ios-tip';
@@ -3410,31 +3409,42 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
     '<button type="button" id="pwa-ios-tip-close" style="width:100%;background:#0f6e6e;color:#fff;border:none;' +
     'border-radius:8px;padding:10px;font:600 14px/1 inherit;cursor:pointer">Got it</button>' +
     '</div>';
+  document.addEventListener('click', function(e){
+    if (e.target && e.target.id === 'pwa-ios-tip-close') { iosTip.style.display = 'none'; }
+  });
+  iosTip.addEventListener('click', function(e){ if (e.target === iosTip) iosTip.style.display = 'none'; });
 
-  function mountInstallUI(){
-    document.body.appendChild(btn);
-    document.body.appendChild(iosTip);
-    var closeBtn = document.getElementById('pwa-ios-tip-close');
-    if (closeBtn) closeBtn.addEventListener('click', function(){ iosTip.style.display = 'none'; });
-    iosTip.addEventListener('click', function(e){ if (e.target === iosTip) iosTip.style.display = 'none'; });
-
-    if (!isStandalone && isIOS && isSafari) {
-      // iOS Safari has no install-prompt API — offer manual instructions instead.
+  function applyVisibility(){
+    if (!isStandalone && ((isIOS && isSafari) || deferredPrompt)) {
       btn.style.display = 'inline-flex';
+    } else if (!deferredPrompt && !(isIOS && isSafari)) {
+      btn.style.display = 'none';
     }
   }
-  document.addEventListener('DOMContentLoaded', mountInstallUI);
-  if (document.readyState === 'complete' || document.readyState === 'interactive') {
-    mountInstallUI();
+
+  function dockInstallButton(){
+    var actions = document.querySelector('.top-actions');
+    if (!actions || actions.contains(btn)) return;
+    actions.insertBefore(btn, actions.firstChild);
+    if (!document.body.contains(iosTip)) document.body.appendChild(iosTip);
+    applyVisibility();
   }
+
+  dockInstallButton();
+  document.addEventListener('DOMContentLoaded', dockInstallButton);
+  try {
+    new MutationObserver(dockInstallButton).observe(document.body, { childList: true, subtree: true });
+  } catch (e) { /* very old browser: initial + DOMContentLoaded calls still cover it */ }
 
   window.addEventListener('beforeinstallprompt', function(e){
     e.preventDefault();
     deferredPrompt = e;
-    btn.style.display = 'inline-flex';
+    dockInstallButton();
+    applyVisibility();
   });
 
-  btn.addEventListener('click', function(){
+  btn.addEventListener('click', function(ev){
+    ev.preventDefault();
     if (deferredPrompt) {
       btn.style.display = 'none';
       deferredPrompt.prompt();
