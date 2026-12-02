@@ -3390,7 +3390,8 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/>' +
     '<line x1="12" y1="15" x2="12" y2="3"/></svg>' +
-    '<span class="pwa-install-label">Install app</span>';
+    '<span class="pwa-install-label">Install app</span>' +
+    '<span class="pwa-install-label-short">Install</span>';
   btn.setAttribute('aria-label', 'Install 1Click Tiles app');
   btn.style.display = 'none';
   btn.style.marginRight = '6px';
@@ -3398,9 +3399,14 @@ table.t tr.row-reception td:first-child { box-shadow: inset 3px 0 0 var(--seriou
 
   var pwaStyle = document.createElement('style');
   pwaStyle.textContent =
+    '#pwa-install-btn .pwa-install-label-short{display:none}' +
     '@media (max-width:720px){' +
-    '#pwa-install-btn{padding:0 9px}' +
+    '#pwa-install-btn{flex-direction:column;height:auto;min-height:0;' +
+    'padding:4px 7px;gap:2px;border-radius:9px;line-height:1}' +
+    '#pwa-install-btn .ic{width:13px;height:13px}' +
     '#pwa-install-btn .pwa-install-label{display:none}' +
+    '#pwa-install-btn .pwa-install-label-short{display:block;font-size:8px;' +
+    'font-weight:700;letter-spacing:.3px;text-transform:uppercase}' +
     '}';
   document.head.appendChild(pwaStyle);
 
