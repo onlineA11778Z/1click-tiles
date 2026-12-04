@@ -6625,6 +6625,7 @@ function whForm(row) {
     foot: h`<button class="btn" data-close-m>Cancel</button><button class="btn primary" id="wh-ok">${row ? 'Save' : 'Add item'}</button>`,
   });
   $('#wh-ok', m.el).onclick = async (ev) => {
+    const btn = ev.currentTarget;   // currentTarget is gone by the time the promise settles
     const item = {
       stock_id: row ? row.stock_id : '',
       kind: $('#wh-kind', m.el).value,
@@ -6637,9 +6638,9 @@ function whForm(row) {
       qty: row ? undefined : Number(($('#wh-qty', m.el) || {}).value) || 0,
     };
     if (!item.name) { toast('Give the item a name.', 'bad'); return; }
-    busy(ev.currentTarget, true, 'Saving…');
+    busy(btn, true, 'Saving…');
     try { await write('saveStock', { item }); m.close(); toast('Saved.', 'good'); }
-    catch (e) { toast(errMsg(e), 'bad'); busy(ev.currentTarget, false); }
+    catch (e) { toast(errMsg(e), 'bad'); busy(btn, false); }
   };
 }
 
@@ -6661,13 +6662,14 @@ ACT['wh-move'] = (el) => {
     foot: h`<button class="btn" data-close-m>Cancel</button><button class="btn primary" id="wh-go">Record</button>`,
   });
   $('#wh-go', m.el).onclick = async (ev) => {
+    const btn = ev.currentTarget;   // same: capture it before the first await
     const setTo = String($('#wh-set', m.el).value || '').trim();
     const payload = setTo !== ''
       ? { stock_id: row.stock_id, move: 'set', qty: Number(setTo) || 0, note: $('#wh-note', m.el).value.trim() || 'Recount' }
       : { stock_id: row.stock_id, move: dir, qty: Number($('#wh-n', m.el).value) || 0, note: $('#wh-note', m.el).value.trim() };
-    busy(ev.currentTarget, true, 'Recording…');
+    busy(btn, true, 'Recording…');
     try { await write('moveStock', payload); m.close(); toast('Recorded.', 'good'); }
-    catch (e) { toast(errMsg(e), 'bad'); busy(ev.currentTarget, false); }
+    catch (e) { toast(errMsg(e), 'bad'); busy(btn, false); }
   };
 };
 
