@@ -1135,12 +1135,10 @@ body.customer .staff-act { display: none !important; }
 
 /* ---- Masthead ---- */
 .ff-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
+  display: block;
+  text-align: center;
   border-bottom: 2.5px solid #0f6e6e;
-  padding-bottom: 7px;
+  padding-bottom: 9px;
 }
 .ff-title {
   font-size: 19px;
@@ -1151,7 +1149,12 @@ body.customer .staff-act { display: none !important; }
 }
 .ff-when { font-size: 11.5px; font-weight: 700; color: #333; margin-top: 2px; }
 .ff-filter { font-size: 9px; color: #666; margin-top: 1px; }
-.ff-ref { text-align: right; flex: none; }
+.ff-logo { display: block; margin: 0 auto 7px; height: 34px; width: auto; }
+.ff-ref { margin-top: 4px; }
+.ff-head .ff-when, .ff-head .ff-filter, .ff-head .ff-co, .ff-head .ff-no { text-align: center; }
+.ff-rule { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 3px;
+  font-size: 9px; color: #666; }
+.ff-rule span.dot { width: 3px; height: 3px; border-radius: 50%; background: #9bb; display: inline-block; }
 .ff-co { font-size: 11px; font-weight: 800; letter-spacing: .3px; color: #111; }
 .ff-no { font-family: var(--mono); font-size: 9.5px; font-weight: 700; color: #555; letter-spacing: .4px; }
 
@@ -10036,8 +10039,16 @@ function ffCount(rows, pick) {
 /* ---------- Everything the page needs, worked out once ---------- */
 function deskPdfData(visits, opts) {
   const rows = visits.slice().sort((a, b) => `${ffDate(a)} ${a.in_time || ''}`.localeCompare(`${ffDate(b)} ${b.in_time || ''}`));
-  const from = opts.from || (rows.length ? ffDate(rows[0]) : ymdOf());
-  const to = opts.to || (rows.length ? ffDate(rows[rows.length - 1]) : from);
+  /* "Everything" hands us 0001-01-01 to 9999-12-31 as open bounds. Printed
+     as they stand that reads "01 Jan 1 – 31 Dec 9999" and turns the per-day
+     average into 11 visitors over 2,958,099 days. Open bounds are pulled back
+     to the first guest on the book and to today. */
+  const today = ymdOf();
+  let from = opts.from || (rows.length ? ffDate(rows[0]) : today);
+  let to = opts.to || (rows.length ? ffDate(rows[rows.length - 1]) : from);
+  if (from < '1900-01-01') from = rows.length ? ffDate(rows[0]) : today;
+  if (to > today) to = today;
+  if (to < from) to = from;
   const branch = opts.branch || '';
   const days = Math.max(1, ymdDiff(from, to) + 1);
 
@@ -10155,10 +10166,11 @@ function deskPdfHtml(d) {
   return h`<div class="ff">
     ${raw(deskPdfPageCss(footLeft, footMid))}
     <div class="ff-head">
-      <div><div class="ff-title">DAILY FOOTFALL REPORT</div>
-        <div class="ff-when">${when} · ${d.branch || 'All branches'}</div>
-        ${d.filterLabel ? h`<div class="ff-filter">${d.filterLabel}</div>` : ''}</div>
-      <div class="ff-ref"><div class="ff-co">${s.company_name}</div><div class="ff-no">${ref}</div></div>
+      <img class="ff-logo" src="./sani-logo.png" alt="${s.company_name}">
+      <div class="ff-title">DAILY FOOTFALL REPORT</div>
+      <div class="ff-when">${when} · ${d.branch || 'All branches'}</div>
+      ${d.filterLabel ? h`<div class="ff-filter">${d.filterLabel}</div>` : ''}
+      <div class="ff-rule"><span>${s.company_name}</span><span class="dot"></span><span class="ff-no">${ref}</span></div>
     </div>
 
     <section class="ff-read">
