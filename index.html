@@ -2693,6 +2693,7 @@ const HIDDEN_SYNC_MS = 60000;
 const TABLE_KEYS = {
   Settings: 'key', Users: 'staff_id', Products: 'id', Quotes: 'quote_no', Edits: 'edit_id', Flags: 'flag_id', Activity: 'activity_id',
   Visits: 'visit_id', Attendance: 'att_id', DeleteRequests: 'req_id',
+  Stock: 'stock_id', StockMoves: 'move_id',
 };
 const DEFAULT_SETTINGS = {
   company_name: 'SANI STEELS PVT LTD', company_tagline: 'Corre Group · Guwahati, Assam',
@@ -3696,6 +3697,12 @@ const ROUTES = {
   quotes: { title: 'Quotations', icon: 'docs', group: 'Main', deps: ['Quotes', 'Users'] },
   customers: { title: 'Customers', icon: 'users', group: 'Main', deps: ['Quotes', 'Users'] },
   products: { title: 'Products', icon: 'box', group: 'Main', deps: ['Products', 'Flags'], customer: true },
+  /* Jaquar and Kohler ride in the app's own catalogue rather than the
+     Products tab — they are manufacturer price lists, not stock we edit.
+     Everyone sees the section; only the admin may open it while it is
+     being tested. */
+  sanitary: { title: 'Sanitaryware', icon: 'box', group: 'Main', deps: ['Settings'] },
+  warehouse: { title: 'Warehouse stock', icon: 'box', group: 'Main', deps: ['Stock', 'StockMoves', 'Users'] },
   flags: { title: 'Error reports', icon: 'flag', group: 'Team', deps: ['Flags', 'Products', 'Users'] },
   staff: { title: 'Staff', icon: 'users', group: 'Team', deps: ['Users', 'Quotes', 'Activity'], admin: true },
   edits: { title: 'Edit log', icon: 'history', group: 'Reports', deps: ['Edits', 'Users'] },
@@ -6237,6 +6244,432 @@ function flagDialog(id) {
     }
   };
 }
+
+/* ---- 76-sanitary.js ---- */
+/* ==================================================================
+   Jaquar and Kohler.
+
+   These are manufacturer price lists, not stock we maintain, so they ship
+   with the app as two catalogue files rather than living in the Products
+   tab: 7,105 Jaquar items and 13,461 Kohler ones. They load only when
+   someone opens the section, because together they are a few megabytes
+   and the sales floor should not pay for that on every boot.
+
+   A piece is counted, not measured, so a line added here carries
+   basis 'piece' and the quotation hides every tile figure on it.
+   ================================================================== */
+
+const JK_BRANDS = [
+  { id: 'J', brand: 'JAQUAR', title: 'Jaquar', file: './jk-jaquar.js',
+    blurb: 'Bath fittings, showers, sanitaryware and wellness.' },
+  { id: 'K', brand: 'KOHLER', title: 'Kohler', file: './jk-kohler.js',
+    blurb: 'Sanitaryware, faucets, kitchen sinks and spares.' },
+];
+const JK_IMG_CHUNK = 142;          // images per chunk file, set when they were built
+const JK_LOADED = {};
+const JK_IMG_WANTED = new Set();
+
+function jkScript(src) {
+  return new Promise((resolve, reject) => {
+    const el = document.createElement('script');
+    el.src = src;
+    el.onload = () => resolve();
+    el.onerror = () => reject(new Error('Could not load ' + src));
+    document.head.appendChild(el);
+  });
+}
+async function jkLoad(id) {
+  if (JK_LOADED[id]) return;
+  const b = JK_BRANDS.find((x) => x.id === id);
+  await jkScript(b.file);
+  JK_LOADED[id] = true;
+}
+/** Images live in numbered chunks so one thumbnail never pulls 15 MB. */
+async function jkImgChunk(n) {
+  if (window.JKIMG && window.JKIMG[n]) return;
+  try { await jkScript('./jk-img-' + n + '.js'); } catch (e) { /* a missing chunk just means no photo */ }
+}
+function jkImgSrc(idx) {
+  if (idx === null || idx === undefined) return null;
+  const n = Math.floor(idx / JK_IMG_CHUNK);
+  const within = idx % JK_IMG_CHUNK;
+  const chunk = window.JKIMG && window.JKIMG[n];
+  if (chunk) return chunk[within] || null;
+  JK_IMG_WANTED.add(n);
+  return null;
+}
+/** Photos the salesperson uploaded themselves, kept on the device. */
+function jkPhotos() {
+  try { return JSON.parse(localStorage.getItem('sspl_jk_photos') || '{}'); } catch (e) { return {}; }
+}
+function jkSetPhoto(key, uri) {
+  const all = jkPhotos();
+  if (uri) all[key] = uri; else delete all[key];
+  try { localStorage.setItem('sspl_jk_photos', JSON.stringify(all)); } catch (e) {
+    toast('This device has no room left for more photos.', 'bad');
+  }
+}
+
+/** One catalogue row, in the shape the quotation engine already understands. */
+function jkProduct(brandId, i) {
+  const rate = gstBp();
+  if (brandId === 'J') {
+    const r = window.JK.JQ[i];
+    // [code, title, group, SDP (ex-GST), NRP (incl), MRP (incl)]
+    const dp = Number(r[3]) * 100;
+    const mop = Number(r[5]) * 100;
+    return {
+      id: r[0], brand: 'JAQUAR', series: (window.JK.GRP[r[2]] || ''), design: r[1],
+      size: '', pcs: 1, sqft: 0, basis: 'piece',
+      dp_box: dp, mop_box: mop, dp_sqft: null, mop_sqft: null,
+      gst_basis: 'inclusive', gst_bp: rate,
+      alias: window.JK.JALIAS[r[0]] || '', img: window.JK.JM[r[0]],
+    };
+  }
+  const r = window.JK.KO[i];
+  // [code, title, MRP, price2, price3, category, sub-category, GST %]
+  return {
+    id: r[0], brand: 'KOHLER',
+    series: [r[5], r[6]].filter((v, n, a) => v && a.indexOf(v) === n).join(' · '),
+    design: r[1], size: '', pcs: 1, sqft: 0, basis: 'piece',
+    dp_box: Math.round(Number(r[4] || r[3] || 0) * 100), mop_box: Math.round(Number(r[2] || 0) * 100),
+    dp_sqft: null, mop_sqft: null,
+    gst_basis: 'inclusive', gst_bp: (r[7] === null || r[7] === undefined ? 18 : Number(r[7])) * 100,
+    alias: window.JK.ALIAS[r[0]] || '', img: window.JK.KM[r[0]],
+  };
+}
+function jkCount(brandId) {
+  if (!window.JK) return 0;
+  return brandId === 'J' ? (window.JK.JQ || []).length : (window.JK.KO || []).length;
+}
+/** Free-text search over code, name and our own SSPL alias. */
+function jkSearch(brandId, q, limit) {
+  const needle = normalise(q);
+  const rows = brandId === 'J' ? window.JK.JQ : window.JK.KO;
+  const alias = brandId === 'J' ? window.JK.JALIAS : window.JK.ALIAS;
+  const out = [];
+  if (!rows) return out;
+  for (let i = 0; i < rows.length && out.length < limit; i++) {
+    const r = rows[i];
+    if (!needle || normalise(r[0] + ' ' + r[1] + ' ' + (alias[r[0]] || '')).includes(needle)) out.push(i);
+  }
+  return out;
+}
+
+/* ---------- The page ---------- */
+const JK_STATE = { brand: '', q: '', busy: false, err: '' };
+
+PAGES.sanitary = {
+  render(el) {
+    const admin = isAdmin();
+    if (!JK_STATE.brand) { setHtml(el, jkBrandPicker(admin)); return; }
+    setHtml(el, jkBrowser(admin));
+    jkPaint();
+  },
+};
+
+function jkBrandPicker(admin) {
+  return h`<div class="page">
+    <div class="page-h"><div><h2>Sanitaryware</h2>
+      <div class="sub">Jaquar and Kohler price lists, quoted alongside tiles on the same quotation.</div></div></div>
+    ${!admin ? h`<div class="banner warn mt-12">${icon('lock')}
+      <div class="grow"><b>Coming soon.</b> Jaquar and Kohler are being checked against the latest price lists.
+        The admin is testing them now — the floor gets them straight after.</div></div>` : ''}
+    <div class="grid g-2 mt-16">
+      ${JK_BRANDS.map((b) => h`<div class="card">
+        <div class="card-b">
+          <div class="row between wrap">
+            <div><h3 style="margin:0">${b.title}</h3><div class="small muted">${b.blurb}</div></div>
+            ${admin ? h`<span class="badge brand">Open</span>` : h`<span class="badge">Coming soon</span>`}
+          </div>
+          <div class="mt-12">
+            ${admin
+              ? h`<button class="btn primary" data-act="jk-open" data-b="${b.id}">${icon('box')} Browse ${b.title}</button>`
+              : h`<button class="btn" disabled>${icon('lock')} Coming soon</button>`}
+          </div>
+        </div>
+      </div>`)}
+    </div>
+  </div>`;
+}
+
+ACT['jk-open'] = async (el) => {
+  const id = el.dataset.b;
+  JK_STATE.brand = id; JK_STATE.q = ''; JK_STATE.busy = true; JK_STATE.err = '';
+  renderPage();
+  try { await jkLoad(id); } catch (e) { JK_STATE.err = errMsg(e); }
+  JK_STATE.busy = false;
+  renderPage();
+};
+ACT['jk-back'] = () => { JK_STATE.brand = ''; renderPage(); };
+INP['jk-q'] = debounce((el) => { JK_STATE.q = el.value; jkPaint(); }, 180);
+
+function jkBrowser(admin) {
+  const b = JK_BRANDS.find((x) => x.id === JK_STATE.brand);
+  return h`<div class="page">
+    <div class="page-h"><div><h2>${b.title}</h2>
+      <div class="sub">${JK_STATE.busy ? 'Loading the price list…' : `${numText(jkCount(b.id))} items · priced per piece`}</div></div>
+      <button class="btn" data-act="jk-back">${icon('arrowR')} All brands</button></div>
+    ${JK_STATE.err ? h`<div class="banner bad mt-12">${icon('alert')}<div class="grow">${JK_STATE.err}</div></div>` : ''}
+    <div class="card mt-16"><div class="card-b">
+      <input class="input" data-inp="jk-q" placeholder="Search by name, code or our SSPL code…" value="${JK_STATE.q}">
+    </div></div>
+    <div id="jk-list" class="mt-12"></div>
+  </div>`;
+}
+
+async function jkPaint() {
+  const host = $('#jk-list');
+  if (!host || !JK_STATE.brand || JK_STATE.busy) return;
+  const ids = jkSearch(JK_STATE.brand, JK_STATE.q, 60);
+  if (!ids.length) {
+    setHtml(host, h`<div class="empty">${JK_STATE.q ? 'Nothing matches that.' : 'The price list is empty.'}</div>`);
+    return;
+  }
+  const photos = jkPhotos();
+  setHtml(host, h`<div class="card"><div class="card-b" style="padding:0">
+    <table class="table"><thead><tr><th style="width:56px"></th><th>Item</th><th class="n">Rate</th><th></th></tr></thead>
+    <tbody>${ids.map((i) => {
+      const p = jkProduct(JK_STATE.brand, i);
+      const key = p.brand + ':' + p.id;
+      const src = photos[key] || jkImgSrc(p.img);
+      return h`<tr>
+        <td>${src ? h`<img src="${src}" alt="" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff">`
+                  : h`<label class="jk-up" title="Add a photo">${icon('upload')}
+                        <input type="file" accept="image/*" hidden data-chg="jk-photo" data-k="${key}"></label>`}</td>
+        <td><b>${p.design}</b><div class="small muted">${p.series || p.brand}</div>
+          <div class="small muted">${p.id}${p.alias ? ` · ${p.alias}` : ''}</div></td>
+        <td class="n"><b>${inr(p.mop_box)}</b><div class="small muted">/pc${canSeeDp() && p.dp_box ? ` · DP ${inr(p.dp_box)}` : ''}</div></td>
+        <td class="n"><button class="btn sm" data-act="jk-add" data-b="${JK_STATE.brand}" data-i="${i}">Add</button></td>
+      </tr>`;
+    })}</tbody></table>
+  </div></div>
+  ${ids.length >= 60 ? h`<div class="small muted mt-8">Showing the first 60 — narrow the search to see more.</div>` : ''}`);
+
+  // Pull in only the image chunks this screenful actually wants.
+  const wanted = [...JK_IMG_WANTED]; JK_IMG_WANTED.clear();
+  if (wanted.length) { await Promise.all(wanted.map(jkImgChunk)); jkPaint(); }
+}
+
+CHG['jk-photo'] = (el) => {
+  const file = el.files && el.files[0];
+  if (!file) return;
+  if (file.size > 600000) { toast('That photo is too big — use one under 600 KB.', 'bad'); return; }
+  const fr = new FileReader();
+  fr.onload = () => { jkSetPhoto(el.dataset.k, String(fr.result)); jkPaint(); toast('Photo saved on this device.', 'good'); };
+  fr.readAsDataURL(file);
+};
+
+/* Adding a piece to the open quotation. The draft is the same one the tile
+   screen fills, so a quotation can carry both and the totals already know
+   how to add them up. */
+ACT['jk-add'] = (el) => {
+  const p = jkProduct(el.dataset.b, Number(el.dataset.i));
+  const m = openModal({
+    title: p.design, size: 'narrow',
+    body: h`<div class="grid g-1">
+      <div class="small muted">${p.brand}${p.series ? ' · ' + p.series : ''} · ${p.id}</div>
+      <label class="field"><span>Where is it going?</span>
+        <input class="input" id="jk-room" placeholder="Master bath, Guest toilet…" value="${JK_STATE.lastRoom || ''}"></label>
+      <label class="field"><span>How many pieces?</span>
+        <input class="input tnum" id="jk-qty" inputmode="numeric" value="1"></label>
+      <div class="small muted">Rate ${inr(p.mop_box)} per piece, GST included.</div>
+    </div>`,
+    foot: h`<button class="btn" data-close-m>Cancel</button>
+           <button class="btn primary" id="jk-ok">Add to quotation</button>`,
+  });
+  $('#jk-ok', m.el).onclick = () => {
+    const room = String($('#jk-room', m.el).value || '').trim() || 'Sanitaryware';
+    const qty = Math.max(1, Math.round(Number($('#jk-qty', m.el).value) || 1));
+    addPieceLine(p, room, qty);
+    m.close();
+    toast(`${p.design} added — ${plural(qty, 'piece', 'pieces')}.`, 'good');
+  };
+};
+
+/** Puts a counted line into the live draft, exactly the way the tile
+    screen does — same draft, so one quotation carries tiles and fittings. */
+function addPieceLine(p, room, qty) {
+  if (!S.draft) S.draft = newDraft();
+  JK_STATE.lastRoom = room;
+  S.draft.lines.push({
+    id: 'l' + uuid().slice(0, 8),
+    room: String(room).slice(0, 60), pid: p.id, p,
+    mode: 'boxes', area: 0, boxes_in: qty, wbp: 0, disc_bp: 0, rate: null, calc: null,
+  });
+  touchDraft();
+}
+
+/* ---- 77-warehouse.js ---- */
+/* ==================================================================
+   Godown stock — tiles in boxes, sanitaryware in pieces.
+
+   A count is never typed over. Adding or editing an item sets its details;
+   the number itself only moves through "in", "out" or a counted correction,
+   and each of those leaves a line in StockMoves saying what it was, what it
+   became and who did it. That is what makes a disputed figure answerable.
+   ================================================================== */
+
+const WH = { kind: '', q: '', low: false };
+
+PAGES.warehouse = {
+  render(el) {
+    const rows = whRows();
+    const all = [...S.t.Stock.values()];
+    const low = all.filter((r) => Number(r.reorder) > 0 && Number(r.qty) <= Number(r.reorder));
+    setHtml(el, h`<div class="page">
+      <div class="page-h"><div><h2>Warehouse stock</h2>
+        <div class="sub">What is actually in the godown, tiles and sanitaryware.</div></div>
+        <button class="btn primary" data-act="wh-new">${icon('plus')} Add item</button></div>
+
+      <div class="kpis mt-16">
+        <div><div class="l">Items tracked</div><div class="v">${numText(all.length)}</div></div>
+        <div><div class="l">Tile boxes</div><div class="v">${numText(sum(all.filter((r) => r.kind !== 'sanitary'), (r) => Number(r.qty) || 0))}</div></div>
+        <div><div class="l">Sanitary pieces</div><div class="v">${numText(sum(all.filter((r) => r.kind === 'sanitary'), (r) => Number(r.qty) || 0))}</div></div>
+        <div><div class="l">At or below reorder</div><div class="v" style="${low.length ? 'color:var(--bad)' : ''}">${numText(low.length)}</div></div>
+      </div>
+
+      <div class="card mt-16"><div class="card-b">
+        <div class="row wrap" style="gap:8px">
+          <input class="input grow" data-inp="wh-q" placeholder="Search name, code or brand…" value="${WH.q}">
+          <select class="input" data-chg="wh-kind" style="max-width:190px">
+            <option value="" ${WH.kind === '' ? raw('selected') : ''}>Everything</option>
+            <option value="tile" ${WH.kind === 'tile' ? raw('selected') : ''}>Tiles only</option>
+            <option value="sanitary" ${WH.kind === 'sanitary' ? raw('selected') : ''}>Sanitaryware only</option>
+          </select>
+          <label class="toggle"><input type="checkbox" data-chg="wh-low" ${WH.low ? raw('checked') : ''}><span class="sw"></span>
+            <span>Only low stock</span></label>
+        </div>
+      </div></div>
+
+      ${rows.length ? h`<div class="card mt-12"><div class="card-b" style="padding:0">
+        <table class="table"><thead><tr>
+          <th>Item</th><th>Where</th><th class="n">In stock</th><th class="n">Reorder at</th><th></th>
+        </tr></thead><tbody>
+          ${rows.map((r) => {
+            const qty = Number(r.qty) || 0;
+            const isLow = Number(r.reorder) > 0 && qty <= Number(r.reorder);
+            return h`<tr>
+              <td><b>${r.name}</b>${isLow ? h` <span class="badge critical">Low</span>` : ''}
+                <div class="small muted">${[r.brand, r.code, r.size].filter(Boolean).join(' · ') || (r.kind === 'sanitary' ? 'Sanitaryware' : 'Tile')}</div></td>
+              <td class="small">${r.location || '—'}</td>
+              <td class="n"><b style="${isLow ? 'color:var(--bad)' : ''}">${numText(qty)}</b>
+                <div class="small muted">${r.unit === 'piece' ? (qty === 1 ? 'piece' : 'pieces') : (qty === 1 ? 'box' : 'boxes')}</div></td>
+              <td class="n small">${Number(r.reorder) ? numText(r.reorder) : '—'}</td>
+              <td class="n" style="white-space:nowrap">
+                <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="in">In</button>
+                <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="out">Out</button>
+                <button class="btn sm ghost" data-act="wh-edit" data-id="${r.stock_id}">${icon('edit')}</button>
+              </td></tr>`;
+          })}
+        </tbody></table>
+      </div></div>` : h`<div class="empty mt-16">${all.length ? 'Nothing matches that.' : 'No stock recorded yet — add the first item.'}</div>`}
+
+      ${whMovesHtml()}
+    </div>`);
+  },
+  onData(changed) { if (changed.has('Stock') || changed.has('StockMoves')) renderPage(); },
+};
+
+function whRows() {
+  const needle = normalise(WH.q);
+  return [...S.t.Stock.values()]
+    .filter((r) => (!WH.kind || (WH.kind === 'sanitary' ? r.kind === 'sanitary' : r.kind !== 'sanitary')))
+    .filter((r) => (!WH.low || (Number(r.reorder) > 0 && Number(r.qty) <= Number(r.reorder))))
+    .filter((r) => !needle || normalise([r.name, r.code, r.brand, r.size, r.location].join(' ')).includes(needle))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+function whMovesHtml() {
+  const moves = [...S.t.StockMoves.values()]
+    .sort((a, b) => String(b.timestamp).localeCompare(String(a.timestamp))).slice(0, 15);
+  if (!moves.length) return '';
+  return h`<div class="card mt-16"><div class="card-h"><h3>${icon('history')} Recent movements</h3>
+      <span class="sub">every change, and who made it</span></div>
+    <div class="card-b" style="padding:0">
+      <table class="table"><thead><tr><th>When</th><th>Item</th><th>Move</th><th class="n">Change</th><th>By</th></tr></thead>
+      <tbody>${moves.map((m) => h`<tr>
+        <td class="small">${niceDate(String(m.date).slice(0, 10))} ${t12(m.time) || ''}</td>
+        <td><b>${m.name}</b>${m.note ? h`<div class="small muted">${m.note}</div>` : ''}</td>
+        <td><span class="badge ${m.move === 'out' ? 'critical' : m.move === 'in' ? 'good' : ''}">${m.move}</span></td>
+        <td class="n">${numText(m.before_qty)} → <b>${numText(m.after_qty)}</b></td>
+        <td class="small">${m.staff_name || m.staff_id}</td></tr>`)}</tbody></table>
+    </div></div>`;
+}
+
+INP['wh-q'] = debounce((el) => { WH.q = el.value; renderPage(); }, 200);
+CHG['wh-kind'] = (el) => { WH.kind = el.value; renderPage(); };
+CHG['wh-low'] = (el) => { WH.low = el.checked; renderPage(); };
+
+ACT['wh-new'] = () => whForm(null);
+ACT['wh-edit'] = (el) => whForm(S.t.Stock.get(el.dataset.id) || null);
+
+function whForm(row) {
+  const r = row || { kind: 'tile', brand: '', code: '', name: '', size: '', qty: 0, reorder: 0, location: '', notes: '' };
+  const m = openModal({
+    title: row ? 'Edit item' : 'Add stock item', size: 'narrow',
+    body: h`<div class="grid g-2">
+      <label class="field"><span>Type</span><select class="input" id="wh-kind">
+        <option value="tile" ${r.kind !== 'sanitary' ? raw('selected') : ''}>Tile — counted in boxes</option>
+        <option value="sanitary" ${r.kind === 'sanitary' ? raw('selected') : ''}>Sanitaryware — counted in pieces</option>
+      </select></label>
+      <label class="field"><span>Brand</span><input class="input" id="wh-brand" value="${r.brand}" placeholder="Varmora, Jaquar…"></label>
+      <label class="field full"><span>Name</span><input class="input" id="wh-name" value="${r.name}" placeholder="What is it?"></label>
+      <label class="field"><span>Code</span><input class="input" id="wh-code" value="${r.code}"></label>
+      <label class="field"><span>Size</span><input class="input" id="wh-size" value="${r.size}" placeholder="600x1200"></label>
+      ${row ? '' : h`<label class="field"><span>Opening count</span><input class="input tnum" id="wh-qty" inputmode="numeric" value="${r.qty || 0}"></label>`}
+      <label class="field"><span>Warn at</span><input class="input tnum" id="wh-reorder" inputmode="numeric" value="${r.reorder || 0}"></label>
+      <label class="field full"><span>Where in the godown</span><input class="input" id="wh-loc" value="${r.location}" placeholder="Rack 3, upper"></label>
+      ${row ? h`<p class="small muted full" style="margin:0">To change the count, use In or Out — that keeps the trail.</p>` : ''}
+    </div>`,
+    foot: h`<button class="btn" data-close-m>Cancel</button><button class="btn primary" id="wh-ok">${row ? 'Save' : 'Add item'}</button>`,
+  });
+  $('#wh-ok', m.el).onclick = async (ev) => {
+    const item = {
+      stock_id: row ? row.stock_id : '',
+      kind: $('#wh-kind', m.el).value,
+      brand: $('#wh-brand', m.el).value.trim(),
+      code: $('#wh-code', m.el).value.trim(),
+      name: $('#wh-name', m.el).value.trim(),
+      size: $('#wh-size', m.el).value.trim(),
+      reorder: Number($('#wh-reorder', m.el).value) || 0,
+      location: $('#wh-loc', m.el).value.trim(),
+      qty: row ? undefined : Number(($('#wh-qty', m.el) || {}).value) || 0,
+    };
+    if (!item.name) { toast('Give the item a name.', 'bad'); return; }
+    busy(ev.currentTarget, true, 'Saving…');
+    try { await write('saveStock', { item }); m.close(); toast('Saved.', 'good'); }
+    catch (e) { toast(errMsg(e), 'bad'); busy(ev.currentTarget, false); }
+  };
+}
+
+ACT['wh-move'] = (el) => {
+  const row = S.t.Stock.get(el.dataset.id);
+  if (!row) return;
+  const dir = el.dataset.d === 'out' ? 'out' : 'in';
+  const unit = row.unit === 'piece' ? 'pieces' : 'boxes';
+  const m = openModal({
+    title: (dir === 'in' ? 'Stock in — ' : 'Stock out — ') + row.name, size: 'narrow',
+    body: h`<div class="grid g-1">
+      <div class="small muted">In stock now: <b>${numText(row.qty)}</b> ${unit}</div>
+      <label class="field"><span>How many ${unit}?</span><input class="input tnum" id="wh-n" inputmode="numeric" value="1"></label>
+      <label class="field"><span>Note</span><input class="input" id="wh-note" placeholder="${dir === 'in' ? 'Received from…' : 'Issued to…'}"></label>
+      <details><summary class="small muted">Or set the counted figure instead</summary>
+        <label class="field mt-8"><span>Counted in the godown</span><input class="input tnum" id="wh-set" inputmode="numeric" placeholder="leave blank unless recounting"></label>
+      </details>
+    </div>`,
+    foot: h`<button class="btn" data-close-m>Cancel</button><button class="btn primary" id="wh-go">Record</button>`,
+  });
+  $('#wh-go', m.el).onclick = async (ev) => {
+    const setTo = String($('#wh-set', m.el).value || '').trim();
+    const payload = setTo !== ''
+      ? { stock_id: row.stock_id, move: 'set', qty: Number(setTo) || 0, note: $('#wh-note', m.el).value.trim() || 'Recount' }
+      : { stock_id: row.stock_id, move: dir, qty: Number($('#wh-n', m.el).value) || 0, note: $('#wh-note', m.el).value.trim() };
+    busy(ev.currentTarget, true, 'Recording…');
+    try { await write('moveStock', payload); m.close(); toast('Recorded.', 'good'); }
+    catch (e) { toast(errMsg(e), 'bad'); busy(ev.currentTarget, false); }
+  };
+};
 
 /* ---- 65-flags.js ---- */
 /* ==================================================================
