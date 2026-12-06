@@ -1874,12 +1874,28 @@ function act_saveMedia(req, me) {
   const bytes = Math.floor(m[2].length * 3 / 4);
   if (bytes > MEDIA_MAX) throw fail_('VALIDATION', 'That image is ' + Math.round(bytes / 1048576 * 10) / 10 + ' MB. The limit is 5 MB.');
 
-  const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], kind + '-' + Date.now() + '.' + m[1].split('/')[1]);
-  let folder;
-  const found = DriveApp.getFoldersByName(MEDIA_FOLDER);
-  folder = found.hasNext() ? found.next() : DriveApp.createFolder(MEDIA_FOLDER);
-  const file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  // The file is named so it is obvious in Drive, because it is created at
+  // the root rather than tucked into a folder. That is deliberate:
+  // getFoldersByName() has to read the whole Drive, so it forces the broad
+  // .../auth/drive scope on this project. Creating a file needs far less.
+  // One less permission to grant, and one less thing to go wrong.
+  const ext = m[1].split('/')[1].replace('jpeg', 'jpg');
+  const name = '1Click Tiles ' + kind + ' ' + Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HHmm') + '.' + ext;
+  const blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], name);
+
+  var file;
+  try {
+    file = DriveApp.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (err) {
+    // Almost always an un-granted scope rather than a real failure: the
+    // project was authorised before this feature existed, so its token has
+    // no Drive access. Say what to do instead of leaking Google's stack.
+    throw fail_('DRIVE_AUTH',
+      'This script has not been given permission to save files to Google Drive yet. '
+      + 'Open the Apps Script project, run any function once and approve the Google prompt, '
+      + 'then redeploy. Until then, paste a link to the image instead.');
+  }
   const url = 'https://drive.google.com/uc?export=view&id=' + file.getId();
 
   return withLock_(function () {
@@ -2614,4 +2630,26 @@ function inr_(paise) {
     out = parts.join(',') + ',' + last3;
   }
   return (neg ? '-' : '') + '₹' + out + '.' + frac;
+}
+
+
+/* ===================================================================
+   authorizeDrive — run this ONCE, by hand, from the editor.
+
+   Google only asks for a permission when a function that needs it
+   actually runs. doPost() never touches Drive, so running that asks
+   for nothing, which is why the consent screen never appeared.
+
+   This touches Drive on purpose: it writes a tiny text file and bins
+   it straight away, so the permission prompt fires and nothing is
+   left behind in your Drive.
+
+   Pick "authorizeDrive" in the toolbar dropdown, press Run, and
+   approve the prompt. You never need to run it again.
+   =================================================================== */
+function authorizeDrive() {
+  var f = DriveApp.createFile(
+    Utilities.newBlob('ok', 'text/plain', '1Click Tiles permission check.txt'));
+  f.setTrashed(true);
+  Logger.log('Drive permission granted. The image upload will work now.');
 }

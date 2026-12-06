@@ -11832,7 +11832,20 @@ CHG['ds-file'] = async (el) => {
     dsUpStatus(kind, dsUploadedHtml(DS_UPLOADED[kind]));
     toast(`${kind === 'welcome' ? 'Welcome' : 'Thank-you'} image uploaded and saved — ${dsMb(DS_UPLOADED[kind].bytes)} MB.`, 'good');
   } catch (e) {
-    dsUpStatus(kind, h`<div class="small dq-warn"><b>The upload did not go through.</b> ${errMsg(e)} Nothing was changed — try again, or paste a link to the image instead.</div>`);
+    // A missing Drive scope is by far the most common reason this fails,
+    // and Google's own text for it is a stack trace about OAuth scopes —
+    // useless to a receptionist. Recognise it and say what to actually do.
+    const raw = errMsg(e) || '';
+    const scopeProblem = /DriveApp|auth\/drive|do not have permission to call|DRIVE_AUTH/i.test(raw);
+    dsUpStatus(kind, scopeProblem
+      ? h`<div class="small dq-warn"><b>The app cannot save files to Google Drive yet.</b>
+          This is a one-time permission, not a fault with the image.
+          <br><br><b>To fix it:</b> open the Apps Script project, press <b>Run</b> on any
+          function once and approve the Google prompt, then
+          <b>Manage deployments &rsaquo; pencil &rsaquo; New version &rsaquo; Deploy</b>.
+          <br><br>Until then, paste a link to the image in the box above — that works now
+          and sends exactly the same picture.</div>`
+      : h`<div class="small dq-warn"><b>The upload did not go through.</b> ${raw} Nothing was changed — try again, or paste a link to the image instead.</div>`);
     toast(errMsg(e), 'bad', 8000);
   }
 };
