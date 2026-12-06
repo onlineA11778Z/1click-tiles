@@ -4502,13 +4502,26 @@ const API = {
     } else {
       const url = API.url();
       if (!url) throw new ApiError('SETUP', 'This app is not connected to a Google Sheet yet.');
-      try {
-        data = await fetchJson(url, req, timeout);
-      } catch (e) {
-        if (e instanceof ApiError) throw e;
-        const enc = encodeURIComponent(JSON.stringify(req));
-        if (enc.length < 7000) data = await jsonp(url, enc, timeout);
-        else throw new ApiError('NETWORK', 'No connection to the Google Sheet. Check the internet and try again.');
+      // Apps Script answers /exec with a cross-origin redirect, which some
+      // mobile browsers refuse outright. On those devices fetch fails every
+      // time and the JSONP fallback does the real work — but the failed
+      // fetch was still being paid for on every single five-second poll,
+      // which is why phones felt slow next to desktops. Once fetch has
+      // proven unusable here, go straight to JSONP and re-probe now and
+      // then in case the conditions changed.
+      if (transportBroken && Date.now() - transportBroken < TRANSPORT_RETRY_MS) {
+        data = await jsonpCall(url, req, timeout);
+      } else {
+        try {
+          data = await fetchJson(url, req, timeout);
+          transportBroken = 0;
+        } catch (e) {
+          if (e instanceof ApiError) throw e;
+          // Being offline is not the browser refusing the request, so don't
+          // let a flat connection condemn fetch for the next few minutes.
+          if (navigator.onLine !== false) transportBroken = Date.now();
+          data = await jsonpCall(url, req, timeout);
+        }
       }
     }
     noteServerTime(data.serverTime);
@@ -4539,6 +4552,16 @@ async function fetchJson(url, req, timeout) {
     const what = m ? (m[1] || m[0]).trim() : `HTTP ${res.status}`;
     throw new ApiError('SERVER', `The Apps Script replied with an error page (${what}). Check that it is deployed with "Who has access: Anyone".`);
   }
+}
+/* Which transport works on this device, remembered for a few minutes. */
+let transportBroken = 0;
+const TRANSPORT_RETRY_MS = 300000;
+function jsonpCall(url, req, timeout) {
+  const enc = encodeURIComponent(JSON.stringify(req));
+  if (enc.length >= 7000) {
+    return Promise.reject(new ApiError('NETWORK', 'No connection to the Google Sheet. Check the internet and try again.'));
+  }
+  return jsonp(url, enc, timeout);
 }
 let jsonpSeq = 0;
 function jsonp(url, encodedPayload, timeout) {
@@ -13898,6 +13921,7 @@ boot().catch((e) => {
   var ua = window.navigator.userAgent || '';
   var isIOS = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/i.test(ua) && 'ontouchend' in document);
   var isSafari = isIOS && /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
+  var isPhone = /android|iphone|ipod|iemobile|opera mini|mobile/i.test(ua) || isIOS;
   var deferredPrompt = null;
 
 /* Minimal byte-mode QR encoder, error-correction level M, versions 1-10.
@@ -14295,12 +14319,65 @@ function qrEncode(text) {
   }
 
   function imMobile() {
+    // Two completely different situations hide behind one button.
+    //
+    // Already on a phone: the job is to install it here and now. Showing a
+    // scan code for the device in your hand is useless, and a Done button
+    // that only closes the sheet reads as "the app did not download" —
+    // which is exactly what it did.
+    //
+    // On a desktop: there is nothing to install on a phone from here, so
+    // the code is the whole point — it carries the link across.
+    if (isPhone) {
+      if (deferredPrompt) {
+        instWrap.innerHTML =
+          '<div class="im-card">' +
+          '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+          '<h3 class="im-h">Install on this phone</h3>' +
+          '<p class="im-sub">It adds 1Click Tiles to your home screen. Nothing to download ' +
+          'from a store, and it keeps working offline.</p>' +
+          '<div class="im-row"><button type="button" class="im-btn" data-im="go">Install now</button></div>' +
+          '</div>';
+      } else if (isIOS) {
+        instWrap.innerHTML =
+          '<div class="im-card">' +
+          '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+          '<h3 class="im-h">Add to your home screen</h3>' +
+          '<p class="im-sub">iPhone installs apps like this from the Safari menu.</p>' +
+          '<ol class="im-steps">' +
+          '<li>Tap the <b>Share</b> button at the bottom of Safari.</li>' +
+          '<li>Scroll down and tap <b>Add to Home Screen</b>.</li>' +
+          '<li>Tap <b>Add</b>. The icon appears with your other apps.</li>' +
+          '</ol>' +
+          (isSafari ? '' : '<p class="im-sub"><b>You are not in Safari.</b> Open this same link in ' +
+            'Safari first &mdash; other iPhone browsers cannot add to the home screen.</p>') +
+          '<div class="im-row"><button type="button" class="im-btn" data-im="close">Got it</button></div>' +
+          '</div>';
+      } else {
+        instWrap.innerHTML =
+          '<div class="im-card">' +
+          '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+          '<h3 class="im-h">Add to your home screen</h3>' +
+          '<p class="im-sub">Your browser did not offer the one-tap install, so add it from the menu.</p>' +
+          '<ol class="im-steps">' +
+          '<li>Tap the <b>&#8942;</b> menu at the top right of Chrome.</li>' +
+          '<li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li>' +
+          '<li>Tap <b>Install</b>. The icon appears with your other apps.</li>' +
+          '</ol>' +
+          '<div class="im-row"><button type="button" class="im-btn" data-im="close">Got it</button></div>' +
+          '</div>';
+      }
+      instWrap.style.display = 'flex';
+      return;
+    }
+
     var qr = qrSvg(INSTALL_URL, 184);
     instWrap.innerHTML =
       '<div class="im-card">' +
       '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
       '<h3 class="im-h">Install on a phone</h3>' +
-      '<p class="im-sub">Scan this with the phone&rsquo;s camera, then follow the two steps below.</p>' +
+      '<p class="im-sub">You are on a computer, so send it across: scan this with the ' +
+      'phone&rsquo;s camera, then follow the steps on the phone.</p>' +
       (qr ? '<div class="im-qr">' + qr + '<div class="im-url">' + INSTALL_URL + '</div></div>'
           : '<div class="im-qr"><div class="im-url">' + INSTALL_URL + '</div></div>') +
       '<ol class="im-steps">' +

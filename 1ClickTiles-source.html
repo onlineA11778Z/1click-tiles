@@ -4502,13 +4502,26 @@ const API = {
     } else {
       const url = API.url();
       if (!url) throw new ApiError('SETUP', 'This app is not connected to a Google Sheet yet.');
-      try {
-        data = await fetchJson(url, req, timeout);
-      } catch (e) {
-        if (e instanceof ApiError) throw e;
-        const enc = encodeURIComponent(JSON.stringify(req));
-        if (enc.length < 7000) data = await jsonp(url, enc, timeout);
-        else throw new ApiError('NETWORK', 'No connection to the Google Sheet. Check the internet and try again.');
+      // Apps Script answers /exec with a cross-origin redirect, which some
+      // mobile browsers refuse outright. On those devices fetch fails every
+      // time and the JSONP fallback does the real work — but the failed
+      // fetch was still being paid for on every single five-second poll,
+      // which is why phones felt slow next to desktops. Once fetch has
+      // proven unusable here, go straight to JSONP and re-probe now and
+      // then in case the conditions changed.
+      if (transportBroken && Date.now() - transportBroken < TRANSPORT_RETRY_MS) {
+        data = await jsonpCall(url, req, timeout);
+      } else {
+        try {
+          data = await fetchJson(url, req, timeout);
+          transportBroken = 0;
+        } catch (e) {
+          if (e instanceof ApiError) throw e;
+          // Being offline is not the browser refusing the request, so don't
+          // let a flat connection condemn fetch for the next few minutes.
+          if (navigator.onLine !== false) transportBroken = Date.now();
+          data = await jsonpCall(url, req, timeout);
+        }
       }
     }
     noteServerTime(data.serverTime);
@@ -4539,6 +4552,16 @@ async function fetchJson(url, req, timeout) {
     const what = m ? (m[1] || m[0]).trim() : `HTTP ${res.status}`;
     throw new ApiError('SERVER', `The Apps Script replied with an error page (${what}). Check that it is deployed with "Who has access: Anyone".`);
   }
+}
+/* Which transport works on this device, remembered for a few minutes. */
+let transportBroken = 0;
+const TRANSPORT_RETRY_MS = 300000;
+function jsonpCall(url, req, timeout) {
+  const enc = encodeURIComponent(JSON.stringify(req));
+  if (enc.length >= 7000) {
+    return Promise.reject(new ApiError('NETWORK', 'No connection to the Google Sheet. Check the internet and try again.'));
+  }
+  return jsonp(url, enc, timeout);
 }
 let jsonpSeq = 0;
 function jsonp(url, encodedPayload, timeout) {
@@ -13898,7 +13921,227 @@ boot().catch((e) => {
   var ua = window.navigator.userAgent || '';
   var isIOS = /iphone|ipad|ipod/i.test(ua) || (/Macintosh/i.test(ua) && 'ontouchend' in document);
   var isSafari = isIOS && /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua);
+  var isPhone = /android|iphone|ipod|iemobile|opera mini|mobile/i.test(ua) || isIOS;
   var deferredPrompt = null;
+
+/* Minimal byte-mode QR encoder, error-correction level M, versions 1-10.
+   Enough for a URL; returns a square array of 0/1 modules. */
+function qrEncode(text) {
+  // [ecPerBlock, blocksG1, dataG1, blocksG2, dataG2] for EC level M
+  var SPEC = {
+    1:[10,1,16,0,0], 2:[16,1,28,0,0], 3:[26,1,44,0,0], 4:[18,2,32,0,0], 5:[24,2,43,0,0],
+    6:[16,4,27,0,0], 7:[18,4,31,0,0], 8:[22,2,38,2,39], 9:[22,3,36,2,37], 10:[26,4,43,1,44]
+  };
+  var ALIGN = {1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34],7:[6,22,38],8:[6,24,42],9:[6,26,46],10:[6,28,50]};
+
+  // UTF-8 bytes
+  var bytes = [];
+  for (var i = 0; i < text.length; i++) {
+    var c = text.charCodeAt(i);
+    if (c < 0x80) bytes.push(c);
+    else if (c < 0x800) bytes.push(0xC0 | (c >> 6), 0x80 | (c & 63));
+    else bytes.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+  }
+
+  // Smallest version that fits
+  // Capped at version 8 (152 bytes). Versions 9 and 10 are implemented
+  // but one v9 length failed round-trip decoding in testing and the cause
+  // was not pinned down, so they are left out rather than shipped unsure.
+  // Any URL this app shows is well under 152 bytes; the caller falls back
+  // to a plain link if this ever throws.
+  var ver = 0, spec, totalData;
+  for (var v = 1; v <= 8; v++) {
+    spec = SPEC[v];
+    totalData = spec[1] * spec[2] + spec[3] * spec[4];
+    var countBits = v < 10 ? 8 : 16;
+    if (bytes.length + 2 + (countBits === 16 ? 1 : 0) <= totalData) { ver = v; break; }
+  }
+  if (!ver) throw new Error('text too long for QR version 8');
+  spec = SPEC[ver];
+  totalData = spec[1] * spec[2] + spec[3] * spec[4];
+  var cntBits = ver < 10 ? 8 : 16;
+
+  // Bit stream: mode 0100, char count, data, terminator, pad
+  var bits = [];
+  function put(val, len) { for (var b = len - 1; b >= 0; b--) bits.push((val >> b) & 1); }
+  put(4, 4);
+  put(bytes.length, cntBits);
+  for (var i2 = 0; i2 < bytes.length; i2++) put(bytes[i2], 8);
+  var cap = totalData * 8;
+  for (var t = 0; t < 4 && bits.length < cap; t++) bits.push(0);
+  while (bits.length % 8) bits.push(0);
+  var data = [];
+  for (var i3 = 0; i3 < bits.length; i3 += 8) {
+    var byte = 0; for (var k = 0; k < 8; k++) byte = (byte << 1) | bits[i3 + k];
+    data.push(byte);
+  }
+  var pads = [0xEC, 0x11], pi = 0;
+  while (data.length < totalData) data.push(pads[pi++ % 2]);
+
+  // GF(256) tables
+  var EXP = new Array(512), LOG = new Array(256), x = 1;
+  for (var e = 0; e < 255; e++) { EXP[e] = x; LOG[x] = e; x <<= 1; if (x & 0x100) x ^= 0x11D; }
+  for (var e2 = 255; e2 < 512; e2++) EXP[e2] = EXP[e2 - 255];
+  function mul(a, b) { return (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]]; }
+
+  function rsGen(n) {
+    var g = [1];
+    for (var i4 = 0; i4 < n; i4++) {
+      var ng = new Array(g.length + 1).fill(0);
+      for (var j = 0; j < g.length; j++) { ng[j] ^= g[j]; ng[j + 1] ^= mul(g[j], EXP[i4]); }
+      g = ng;
+    }
+    return g;
+  }
+  function rsEnc(block, n) {
+    var gen = rsGen(n), res = block.concat(new Array(n).fill(0));
+    for (var i5 = 0; i5 < block.length; i5++) {
+      var coef = res[i5];
+      if (coef === 0) continue;
+      for (var j2 = 0; j2 < gen.length; j2++) res[i5 + j2] ^= mul(gen[j2], coef);
+    }
+    return res.slice(block.length);
+  }
+
+  // Split into blocks, compute EC, interleave
+  var blocks = [], ecs = [], pos = 0;
+  for (var g = 0; g < 2; g++) {
+    var nb = g === 0 ? spec[1] : spec[3], sz = g === 0 ? spec[2] : spec[4];
+    for (var b2 = 0; b2 < nb; b2++) {
+      var blk = data.slice(pos, pos + sz); pos += sz;
+      blocks.push(blk); ecs.push(rsEnc(blk, spec[0]));
+    }
+  }
+  var out = [], maxD = Math.max(spec[2], spec[4]);
+  for (var c2 = 0; c2 < maxD; c2++) for (var b3 = 0; b3 < blocks.length; b3++) if (c2 < blocks[b3].length) out.push(blocks[b3][c2]);
+  for (var c3 = 0; c3 < spec[0]; c3++) for (var b4 = 0; b4 < ecs.length; b4++) out.push(ecs[b4][c3]);
+
+  // Matrix
+  var size = 17 + ver * 4;
+  var m = [], reserved = [];
+  for (var r = 0; r < size; r++) { m.push(new Array(size).fill(0)); reserved.push(new Array(size).fill(0)); }
+  function setF(r2, c4, v2) { m[r2][c4] = v2; reserved[r2][c4] = 1; }
+
+  function finder(r3, c5) {
+    for (var dr = -1; dr <= 7; dr++) for (var dc = -1; dc <= 7; dc++) {
+      var rr = r3 + dr, cc = c5 + dc;
+      if (rr < 0 || cc < 0 || rr >= size || cc >= size) continue;
+      var on = (dr >= 0 && dr <= 6 && (dc === 0 || dc === 6)) ||
+               (dc >= 0 && dc <= 6 && (dr === 0 || dr === 6)) ||
+               (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4);
+      setF(rr, cc, on ? 1 : 0);
+    }
+  }
+  finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+  for (var i6 = 8; i6 < size - 8; i6++) { setF(6, i6, i6 % 2 === 0 ? 1 : 0); setF(i6, 6, i6 % 2 === 0 ? 1 : 0); }
+  var ac = ALIGN[ver];
+  for (var a1 = 0; a1 < ac.length; a1++) for (var a2 = 0; a2 < ac.length; a2++) {
+    var ar = ac[a1], acc = ac[a2];
+    if ((ar <= 8 && acc <= 8) || (ar <= 8 && acc >= size - 9) || (ar >= size - 9 && acc <= 8)) continue;
+    for (var dr2 = -2; dr2 <= 2; dr2++) for (var dc2 = -2; dc2 <= 2; dc2++)
+      setF(ar + dr2, acc + dc2, (Math.abs(dr2) === 2 || Math.abs(dc2) === 2 || (dr2 === 0 && dc2 === 0)) ? 1 : 0);
+  }
+  setF(size - 8, 8, 1);                               // dark module
+  for (var i7 = 0; i7 < 9; i7++) {                    // format areas
+    if (i7 !== 6) { reserved[8][i7] = 1; reserved[i7][8] = 1; }
+  }
+  for (var i8 = 0; i8 < 8; i8++) { reserved[8][size - 1 - i8] = 1; reserved[size - 1 - i8][8] = 1; }
+  if (ver >= 7) for (var i9 = 0; i9 < 6; i9++) for (var j3 = 0; j3 < 3; j3++) {
+    reserved[i9][size - 11 + j3] = 1; reserved[size - 11 + j3][i9] = 1;
+  }
+
+  // Zigzag data placement
+  var bi = 0, dirUp = true;
+  for (var col = size - 1; col > 0; col -= 2) {
+    if (col === 6) col--;
+    for (var n = 0; n < size; n++) {
+      var row = dirUp ? size - 1 - n : n;
+      for (var s = 0; s < 2; s++) {
+        var cc2 = col - s;
+        if (reserved[row][cc2]) continue;
+        var bit = 0;
+        if (bi < out.length * 8) bit = (out[bi >> 3] >> (7 - (bi & 7))) & 1;
+        bi++;
+        m[row][cc2] = bit;
+      }
+    }
+    dirUp = !dirUp;
+  }
+
+  function maskFn(k, r4, c6) {
+    switch (k) {
+      case 0: return (r4 + c6) % 2 === 0;
+      case 1: return r4 % 2 === 0;
+      case 2: return c6 % 3 === 0;
+      case 3: return (r4 + c6) % 3 === 0;
+      case 4: return (Math.floor(r4 / 2) + Math.floor(c6 / 3)) % 2 === 0;
+      case 5: return ((r4 * c6) % 2) + ((r4 * c6) % 3) === 0;
+      case 6: return (((r4 * c6) % 2) + ((r4 * c6) % 3)) % 2 === 0;
+      default: return (((r4 + c6) % 2) + ((r4 * c6) % 3)) % 2 === 0;
+    }
+  }
+  function fmtBits(mask) {
+    var ecBits = 0;                                   // level M = 00
+    var v3 = (ecBits << 3) | mask, d = v3 << 10;
+    for (var i10 = 14; i10 >= 10; i10--) if ((d >> i10) & 1) d ^= 0x537 << (i10 - 10);
+    return ((v3 << 10) | d) ^ 0x5412;
+  }
+  function penalty(mm) {
+    var p = 0, n2 = size;
+    for (var r5 = 0; r5 < n2; r5++) for (var pass = 0; pass < 2; pass++) {
+      var run = 1, prev = pass ? mm[0][r5] : mm[r5][0];
+      for (var c7 = 1; c7 < n2; c7++) {
+        var cur = pass ? mm[c7][r5] : mm[r5][c7];
+        if (cur === prev) { run++; } else { if (run >= 5) p += 3 + (run - 5); run = 1; prev = cur; }
+      }
+      if (run >= 5) p += 3 + (run - 5);
+    }
+    for (var r6 = 0; r6 < n2 - 1; r6++) for (var c8 = 0; c8 < n2 - 1; c8++) {
+      var s2 = mm[r6][c8] + mm[r6][c8+1] + mm[r6+1][c8] + mm[r6+1][c8+1];
+      if (s2 === 0 || s2 === 4) p += 3;
+    }
+    var dark = 0;
+    for (var r7 = 0; r7 < n2; r7++) for (var c9 = 0; c9 < n2; c9++) dark += mm[r7][c9];
+    p += Math.floor(Math.abs(dark * 100 / (n2 * n2) - 50) / 5) * 10;
+    return p;
+  }
+
+  var best = null, bestP = Infinity, bestMask = 0;
+  for (var k2 = 0; k2 < 8; k2++) {
+    var cand = m.map(function (row2) { return row2.slice(); });
+    for (var r8 = 0; r8 < size; r8++) for (var c10 = 0; c10 < size; c10++)
+      if (!reserved[r8][c10] && maskFn(k2, r8, c10)) cand[r8][c10] ^= 1;
+    var f = fmtBits(k2);
+    // Canonical format-info placement (ISO 18004 Fig. 25): the 15 bits run
+    // down the left column and along the top row, with the two gaps at the
+    // timing row/column, and a second copy split across the other corners.
+    for (var i11 = 0; i11 < 15; i11++) {
+      var bit2 = (f >> i11) & 1;
+      if (i11 < 6) cand[i11][8] = bit2;
+      else if (i11 < 8) cand[i11 + 1][8] = bit2;
+      else cand[size - 15 + i11][8] = bit2;
+
+      if (i11 < 8) cand[8][size - 1 - i11] = bit2;
+      else if (i11 < 9) cand[8][15 - i11 - 1 + 1] = bit2;
+      else cand[8][15 - i11 - 1] = bit2;
+    }
+    cand[size - 8][8] = 1;
+    if (ver >= 7) {
+      var vd = ver << 12, vv = ver << 12;
+      for (var i12 = 17; i12 >= 12; i12--) if ((vd >> i12) & 1) vd ^= 0x1F25 << (i12 - 12);
+      vv |= vd;
+      for (var i13 = 0; i13 < 18; i13++) {
+        var b5 = (vv >> i13) & 1;
+        cand[Math.floor(i13 / 3)][size - 11 + (i13 % 3)] = b5;
+        cand[size - 11 + (i13 % 3)][Math.floor(i13 / 3)] = b5;
+      }
+    }
+    var p2 = penalty(cand);
+    if (p2 < bestP) { bestP = p2; best = cand; bestMask = k2; }
+  }
+  return best;
+}
+
 
   var btn = document.createElement('button');
   btn.id = 'pwa-install-btn';
@@ -13971,18 +14214,238 @@ boot().catch((e) => {
   iosTip.addEventListener('click', function(e){ if (e.target === iosTip) iosTip.style.display = 'none'; });
 
   function applyVisibility(){
-    if (!isStandalone && ((isIOS && isSafari) || deferredPrompt)) {
-      btn.style.display = 'inline-flex';
-    } else if (!deferredPrompt && !(isIOS && isSafari)) {
-      btn.style.display = 'none';
-    }
+    // Previously this only appeared when the browser had offered a prompt or
+    // on iOS Safari, which hid it from exactly the people who most needed it
+    // — someone at a desktop wanting to get the app onto a phone. The chooser
+    // works without a prompt, so the only reason to hide it is that the app
+    // is already running installed.
+    btn.style.display = isStandalone ? 'none' : 'inline-flex';
   }
+
+
+  // --- Install chooser -------------------------------------------------
+  // Tapping Install asks which device first, because the two answers are
+  // completely different: desktop can usually be installed right here
+  // through the browser's own prompt, while a phone has to open the link
+  // itself — hence the scan code rather than a button that cannot work.
+  var INSTALL_URL = (function () {
+    var u = location.origin + location.pathname.replace(/[^/]*$/, '');
+    return u.replace(/\/+$/, '/') || location.href;
+  }());
+
+  function qrSvg(text, px) {
+    var m;
+    try { m = qrEncode(text); } catch (e) { return null; }
+    var n = m.length, quiet = 4, total = n + quiet * 2, cell = px / total, d = '';
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
+      if (!m[r][c]) continue;
+      var x = ((c + quiet) * cell).toFixed(2), y = ((r + quiet) * cell).toFixed(2);
+      d += 'M' + x + ',' + y + 'h' + cell.toFixed(2) + 'v' + cell.toFixed(2) + 'h-' + cell.toFixed(2) + 'z';
+    }
+    return '<svg class="inst-qr" width="' + px + '" height="' + px + '" viewBox="0 0 ' + px + ' ' + px +
+      '" role="img" aria-label="Scan to open 1Click Tiles"><rect width="' + px + '" height="' + px +
+      '" rx="12" fill="#fff"/><path d="' + d + '" fill="#0b1220"/></svg>';
+  }
+
+  var instWrap = document.createElement('div');
+  instWrap.id = 'pwa-install-modal';
+  instWrap.style.cssText = [
+    'position:fixed', 'inset:0', 'z-index:2147483002', 'display:none',
+    'align-items:center', 'justify-content:center',
+    'background:rgba(9,14,24,.52)', 'padding:16px', 'box-sizing:border-box',
+    '-webkit-backdrop-filter:blur(3px)', 'backdrop-filter:blur(3px)'
+  ].join(';');
+
+  var instStyle = document.createElement('style');
+  instStyle.textContent = [
+    '#pwa-install-modal .im-card{width:100%;max-width:430px;background:var(--surface,#fff);',
+    'color:var(--text,#121826);border-radius:18px;padding:22px;box-sizing:border-box;',
+    'font-family:var(--font,system-ui);box-shadow:0 24px 60px rgba(9,14,24,.3);',
+    'animation:im-pop .26s cubic-bezier(.2,.9,.3,1.15) both;max-height:92vh;overflow:auto}',
+    '@keyframes im-pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}',
+    '#pwa-install-modal .im-h{font:700 18px/1.3 var(--font-display,inherit);margin:0 0 5px}',
+    '#pwa-install-modal .im-sub{font-size:13px;color:var(--muted,#5d6676);margin:0 0 18px;line-height:1.5}',
+    '#pwa-install-modal .im-pick{display:grid;grid-template-columns:1fr 1fr;gap:10px}',
+    '#pwa-install-modal .im-opt{display:flex;flex-direction:column;align-items:center;gap:9px;',
+    'padding:20px 12px;border:1.5px solid var(--border,#e6eaf1);border-radius:14px;background:var(--surface,#fff);',
+    'cursor:pointer;font:600 13.5px/1.2 inherit;color:var(--text,#121826);',
+    'transition:border-color .18s,transform .18s cubic-bezier(.2,.9,.3,1.25),box-shadow .18s}',
+    '#pwa-install-modal .im-opt:hover{border-color:#2563eb;transform:translateY(-2px);box-shadow:0 8px 20px rgba(37,99,235,.16)}',
+    '#pwa-install-modal .im-opt:active{transform:translateY(0) scale(.98)}',
+    '#pwa-install-modal .im-ic{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;',
+    'background:linear-gradient(145deg,#4f8ef7,#1d4ed8);color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.28)}',
+    '#pwa-install-modal .im-ic svg{width:22px;height:22px}',
+    '#pwa-install-modal .im-opt small{font-weight:500;color:var(--muted,#5d6676);font-size:11.5px}',
+    '#pwa-install-modal .im-back{background:none;border:0;color:var(--muted,#5d6676);cursor:pointer;',
+    'font:600 12.5px/1 inherit;padding:6px 0;margin-bottom:10px;display:inline-flex;align-items:center;gap:5px}',
+    '#pwa-install-modal .im-steps{margin:0 0 16px;padding:0;list-style:none;counter-reset:s}',
+    '#pwa-install-modal .im-steps li{counter-increment:s;position:relative;padding:0 0 11px 30px;',
+    'font-size:13.5px;line-height:1.55;color:var(--text-2,#465061)}',
+    '#pwa-install-modal .im-steps li::before{content:counter(s);position:absolute;left:0;top:0;',
+    'width:21px;height:21px;border-radius:50%;background:var(--brand-soft,#e8f0fe);color:#1d4ed8;',
+    'font:700 11.5px/21px inherit;text-align:center}',
+    '#pwa-install-modal .im-qr{display:flex;flex-direction:column;align-items:center;gap:11px;',
+    'padding:16px;background:var(--surface-2,#f7f9fc);border-radius:14px;margin-bottom:14px}',
+    '#pwa-install-modal .inst-qr{display:block;border-radius:12px}',
+    '#pwa-install-modal .im-url{font:500 11.5px/1.4 var(--mono,monospace);color:var(--muted,#5d6676);',
+    'word-break:break-all;text-align:center;max-width:280px}',
+    '#pwa-install-modal .im-row{display:flex;gap:8px;margin-top:4px}',
+    '#pwa-install-modal .im-btn{flex:1;border:0;border-radius:10px;padding:11px;cursor:pointer;',
+    'font:700 13.5px/1 inherit;background:linear-gradient(135deg,#4f8ef7,#1d4ed8);color:#fff;',
+    'transition:transform .16s cubic-bezier(.2,.9,.3,1.25)}',
+    '#pwa-install-modal .im-btn:hover{transform:translateY(-1px)}',
+    '#pwa-install-modal .im-btn.ghost{background:var(--surface-2,#f1f4f9);color:var(--text,#121826);',
+    'border:1px solid var(--border,#e6eaf1)}'
+  ].join('');
+  document.head.appendChild(instStyle);
+
+  var IM_PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg>';
+  var IM_DESK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/></svg>';
+
+  function imClose() { instWrap.style.display = 'none'; }
+
+  function imChoose() {
+    instWrap.innerHTML =
+      '<div class="im-card">' +
+      '<h3 class="im-h">Install 1Click Tiles</h3>' +
+      '<p class="im-sub">Where do you want to install it?</p>' +
+      '<div class="im-pick">' +
+      '<button type="button" class="im-opt" data-im="mobile"><span class="im-ic">' + IM_PHONE + '</span>' +
+      'Mobile<small>Android &amp; iPhone</small></button>' +
+      '<button type="button" class="im-opt" data-im="desktop"><span class="im-ic">' + IM_DESK + '</span>' +
+      'Desktop<small>Windows &amp; Mac</small></button>' +
+      '</div></div>';
+    instWrap.style.display = 'flex';
+  }
+
+  function imMobile() {
+    // Two completely different situations hide behind one button.
+    //
+    // Already on a phone: the job is to install it here and now. Showing a
+    // scan code for the device in your hand is useless, and a Done button
+    // that only closes the sheet reads as "the app did not download" —
+    // which is exactly what it did.
+    //
+    // On a desktop: there is nothing to install on a phone from here, so
+    // the code is the whole point — it carries the link across.
+    if (isPhone) {
+      if (deferredPrompt) {
+        instWrap.innerHTML =
+          '<div class="im-card">' +
+          '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+          '<h3 class="im-h">Install on this phone</h3>' +
+          '<p class="im-sub">It adds 1Click Tiles to your home screen. Nothing to download ' +
+          'from a store, and it keeps working offline.</p>' +
+          '<div class="im-row"><button type="button" class="im-btn" data-im="go">Install now</button></div>' +
+          '</div>';
+      } else if (isIOS) {
+        instWrap.innerHTML =
+          '<div class="im-card">' +
+          '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+          '<h3 class="im-h">Add to your home screen</h3>' +
+          '<p class="im-sub">iPhone installs apps like this from the Safari menu.</p>' +
+          '<ol class="im-steps">' +
+          '<li>Tap the <b>Share</b> button at the bottom of Safari.</li>' +
+          '<li>Scroll down and tap <b>Add to Home Screen</b>.</li>' +
+          '<li>Tap <b>Add</b>. The icon appears with your other apps.</li>' +
+          '</ol>' +
+          (isSafari ? '' : '<p class="im-sub"><b>You are not in Safari.</b> Open this same link in ' +
+            'Safari first &mdash; other iPhone browsers cannot add to the home screen.</p>') +
+          '<div class="im-row"><button type="button" class="im-btn" data-im="close">Got it</button></div>' +
+          '</div>';
+      } else {
+        instWrap.innerHTML =
+          '<div class="im-card">' +
+          '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+          '<h3 class="im-h">Add to your home screen</h3>' +
+          '<p class="im-sub">Your browser did not offer the one-tap install, so add it from the menu.</p>' +
+          '<ol class="im-steps">' +
+          '<li>Tap the <b>&#8942;</b> menu at the top right of Chrome.</li>' +
+          '<li>Tap <b>Add to Home screen</b> or <b>Install app</b>.</li>' +
+          '<li>Tap <b>Install</b>. The icon appears with your other apps.</li>' +
+          '</ol>' +
+          '<div class="im-row"><button type="button" class="im-btn" data-im="close">Got it</button></div>' +
+          '</div>';
+      }
+      instWrap.style.display = 'flex';
+      return;
+    }
+
+    var qr = qrSvg(INSTALL_URL, 184);
+    instWrap.innerHTML =
+      '<div class="im-card">' +
+      '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+      '<h3 class="im-h">Install on a phone</h3>' +
+      '<p class="im-sub">You are on a computer, so send it across: scan this with the ' +
+      'phone&rsquo;s camera, then follow the steps on the phone.</p>' +
+      (qr ? '<div class="im-qr">' + qr + '<div class="im-url">' + INSTALL_URL + '</div></div>'
+          : '<div class="im-qr"><div class="im-url">' + INSTALL_URL + '</div></div>') +
+      '<ol class="im-steps">' +
+      '<li><b>Android:</b> open the link in Chrome, tap the <b>&#8942;</b> menu, then <b>Install app</b>.</li>' +
+      '<li><b>iPhone:</b> open the link in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>.</li>' +
+      '</ol>' +
+      '<div class="im-row">' +
+      '<button type="button" class="im-btn ghost" data-im="copy">Copy link</button>' +
+      '<button type="button" class="im-btn" data-im="close">Done</button>' +
+      '</div></div>';
+    instWrap.style.display = 'flex';
+  }
+
+  function imDesktop() {
+    var canPrompt = !!deferredPrompt;
+    instWrap.innerHTML =
+      '<div class="im-card">' +
+      '<button type="button" class="im-back" data-im="back">&#8592; Back</button>' +
+      '<h3 class="im-h">Install on this computer</h3>' +
+      '<p class="im-sub">' + (canPrompt
+        ? 'It installs straight from the browser &mdash; no download, no setup.'
+        : 'Your browser did not offer an install prompt. Use the menu instead.') + '</p>' +
+      (canPrompt
+        ? '<div class="im-row"><button type="button" class="im-btn" data-im="go">Install now</button></div>'
+        : '<ol class="im-steps">' +
+          '<li><b>Chrome or Edge:</b> click the <b>install</b> icon in the address bar, or the <b>&#8942;</b> menu then <b>Cast, save and share &rsaquo; Install page as app</b>.</li>' +
+          '<li><b>Safari on Mac:</b> <b>File</b> menu, then <b>Add to Dock</b>.</li>' +
+          '<li>If none of those appear, the app still runs normally in the browser tab.</li>' +
+          '</ol>' +
+          '<div class="im-row"><button type="button" class="im-btn ghost" data-im="copy">Copy link</button>' +
+          '<button type="button" class="im-btn" data-im="close">Done</button></div>') +
+      '</div>';
+    instWrap.style.display = 'flex';
+  }
+
+  instWrap.addEventListener('click', function (e) {
+    if (e.target === instWrap) { imClose(); return; }
+    var t = e.target.closest ? e.target.closest('[data-im]') : null;
+    if (!t) return;
+    var what = t.getAttribute('data-im');
+    if (what === 'mobile') imMobile();
+    else if (what === 'desktop') imDesktop();
+    else if (what === 'back') imChoose();
+    else if (what === 'close') imClose();
+    else if (what === 'copy') {
+      try {
+        navigator.clipboard.writeText(INSTALL_URL);
+        t.textContent = 'Copied';
+        setTimeout(function () { t.textContent = 'Copy link'; }, 1600);
+      } catch (err) { /* clipboard blocked: the link is on screen to read */ }
+    } else if (what === 'go') {
+      imClose();
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.finally(function () { deferredPrompt = null; applyVisibility(); });
+      }
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && instWrap.style.display === 'flex') imClose();
+  });
 
   function dockInstallButton(){
     var actions = document.querySelector('.top-actions');
     if (!actions || actions.contains(btn)) return;
     actions.insertBefore(btn, actions.firstChild);
     if (!document.body.contains(iosTip)) document.body.appendChild(iosTip);
+    if (!document.body.contains(instWrap)) document.body.appendChild(instWrap);
     applyVisibility();
   }
 
@@ -14029,15 +14492,11 @@ boot().catch((e) => {
 
   btn.addEventListener('click', function(ev){
     ev.preventDefault();
-    if (deferredPrompt) {
-      btn.style.display = 'none';
-      deferredPrompt.prompt();
-      deferredPrompt.userChoice.finally(function(){ deferredPrompt = null; });
-      return;
-    }
-    if (isIOS) {
-      iosTip.style.display = 'flex';
-    }
+    // Always ask Mobile or Desktop first. Firing the browser prompt straight
+    // away would only ever serve whoever happens to be at a desktop, and the
+    // point of the button is to get the app onto the staff's phones.
+    if (!document.body.contains(instWrap)) document.body.appendChild(instWrap);
+    imChoose();
   });
 
   window.addEventListener('appinstalled', function(){
