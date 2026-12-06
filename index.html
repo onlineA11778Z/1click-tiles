@@ -3277,6 +3277,133 @@ a.pin-card:active { transform: scale(.985); }
   .qa-pop { width: min(300px, calc(100vw - 26px)); }
 }
 
+
+/* ==================================================================
+   Daylight — the light-chrome skin
+
+   The other three skins all keep a deep sidebar, so every rule that
+   draws the chrome assumes light ink on dark. This skin flips that,
+   which means two things have to change together: the --side-* vars
+   below, and the handful of places that hardcoded a white hairline
+   instead of reading a variable. Those get --side-line here so all
+   four skins can set their own.
+   ================================================================== */
+:root {
+  --side-line: rgba(255,255,255,.06);   /* hairlines inside the chrome */
+  --dock-bg: rgba(255,255,255,.07);
+  --dock-bd: rgba(255,255,255,.08);
+  --dock-hover: rgba(255,255,255,.10);
+  --dock-pop-bd: rgba(255,255,255,.12);
+  --dock-pop-sh: 0 18px 44px rgba(0,0,0,.46), 0 2px 8px rgba(0,0,0,.3);
+  --dock-zebra: rgba(255,255,255,.035);
+}
+
+:root[data-skin="daylight"] {
+  color-scheme: light;
+  --page: #f4f6fa;
+  --surface: #ffffff;
+  --surface-2: #f7f9fc;
+  --surface-3: #eef2f7;
+  --border: #e6eaf1;
+  --border-strong: #8b94a3;
+  --text: #121826;
+  --text-2: #46506180;
+  --text-2: #465061;
+  --muted: #5d6676;
+  --brand: #2563eb;
+  --brand-strong: #1d4ed8;
+  --brand-soft: #e8f0fe;
+  --brand-ink: #1a3fa8;
+  --on-brand: #ffffff;
+  --brand-deep: #1d4ed8;
+  --link: #1d4ed8;
+
+  /* The chrome goes light. */
+  --side-bg: #ffffff;
+  --side-bg-2: #ffffff;
+  --side-text: #525c6b;
+  --side-strong: #121826;
+  --side-active: #eef2f9;
+  --side-line: #e9edf3;
+
+  --good: #0f9d3a; --good-text: #0a6b28; --good-soft: #e4f7e9;
+  --warning: #e5920a; --warning-text: #6b4300; --warning-soft: #fff1d6;
+  --serious: #f08a5d; --serious-soft: #ffe8dd;
+  --critical: #dc3545; --critical-text: #b02a37; --critical-soft: #fdeaec;
+
+  /* The dock sits on white now, so its washes invert. */
+  --dock-bg: #f6f8fb;
+  --dock-bd: #e9edf3;
+  --dock-hover: #eceff5;
+  --dock-pop-bd: #e3e8f0;
+  --dock-pop-sh: 0 16px 40px rgba(17,24,39,.13), 0 2px 8px rgba(17,24,39,.06);
+  --dock-zebra: #f7f9fc;
+}
+
+/* ---------- Hairlines that used to be hardcoded white ---------- */
+.brandbar { border-bottom: 1px solid var(--side-line); }
+.side-user { border-top: 1px solid var(--side-line); }
+
+/* ---------- The sidebar in daylight ---------- */
+:root[data-skin="daylight"] .sidebar { border-right: 1px solid var(--side-line); }
+:root[data-skin="daylight"] .nav a.active {
+  background: var(--side-active);
+  color: var(--brand-strong);
+  font-weight: 650;
+  box-shadow: none;
+}
+:root[data-skin="daylight"] .nav a.active .ic { color: var(--brand); }
+:root[data-skin="daylight"] .nav a:hover { background: var(--surface-2); color: var(--side-strong); }
+:root[data-skin="daylight"] .nav-group { color: #8a93a2; }
+:root[data-skin="daylight"] .brandbar .name { color: var(--text); }
+:root[data-skin="daylight"] .brandbar .sub { color: var(--muted); }
+:root[data-skin="daylight"] .logo-mark { background: linear-gradient(135deg, #4f8ef7, #1d4ed8); }
+:root[data-skin="daylight"] #side-credit { color: #97a0ae !important; }
+:root[data-skin="daylight"] .side-user .name,
+:root[data-skin="daylight"] .side-user b { color: var(--text); }
+:root[data-skin="daylight"] .auth-art { background: linear-gradient(150deg, #1e3a8a 0%, #2563eb 48%, #0f172a 100%); }
+:root[data-skin="daylight"] .skin-prev.daylight,
+.skin-prev.daylight { background: #f4f6fa; }
+.skin-prev.daylight .bar { background: #ffffff; border-right: 1px solid #e6eaf1; }
+.skin-prev.daylight .dots i { background: #2563eb; }
+
+/* ---------- The dock, now reading variables rather than white ---------- */
+.side-dock {
+  background: var(--dock-bg);
+  border-color: var(--dock-bd);
+}
+.dock-btn:hover { background: var(--dock-hover); }
+.dock-pop {
+  background: var(--side-bg-2);
+  border-color: var(--dock-pop-bd);
+  box-shadow: var(--dock-pop-sh);
+}
+.ds-row:hover { background: var(--dock-hover); }
+.conn-row:nth-child(even) { background: var(--dock-zebra); }
+:root[data-skin="daylight"] .side-dock { background: var(--dock-bg); }
+:root[data-skin="daylight"] .dock-btn.on { background: var(--brand); color: #fff; box-shadow: 0 2px 8px rgba(37,99,235,.3); }
+:root[data-skin="daylight"] .ds-row.on { background: var(--brand-soft); color: var(--brand-ink); }
+:root[data-skin="daylight"] .conn-row .cv { color: #b45309; }
+:root[data-skin="daylight"] .conn-row .cv.ok { color: var(--good-text); }
+:root[data-skin="daylight"] .conn-row .cv.bad { color: var(--critical-text); }
+:root[data-skin="daylight"] .dock-pop .dp-head { color: var(--text); }
+
+/* ---------- Airier surfaces, closer to the reference ---------- */
+:root[data-skin="daylight"] .card {
+  border-radius: 16px;
+  border-color: var(--border);
+  box-shadow: 0 1px 2px rgba(17,24,39,.04);
+  transition: box-shadow .2s ease, transform .2s cubic-bezier(.2,.9,.3,1.1);
+}
+:root[data-skin="daylight"] .card:hover { box-shadow: 0 6px 20px rgba(17,24,39,.07); }
+:root[data-skin="daylight"] .btn { border-radius: 10px; }
+:root[data-skin="daylight"] .input { border-radius: 10px; }
+:root[data-skin="daylight"] .topbar { border-bottom: 1px solid var(--border); background: var(--surface); }
+:root[data-skin="daylight"] .kpi, :root[data-skin="daylight"] .td-kpi { border-radius: 14px; }
+
+/* The theme button is meaningless on a skin that fixes its own scheme. */
+:root[data-skin="daylight"] [data-act="toggle-theme"] { display: none; }
+
 </style>
 </head>
 <body>
@@ -8828,16 +8955,19 @@ ACT['an-team'] = () => { PAGE_STATE.analytics.staff = ''; renderPage(); };
 
 /* ---------- Skins: data-skin on <html>, chosen in Settings, kept per device ---------- */
 const SKIN_LIST = [
-  { id: 'teal', name: 'Teal', note: 'The default. Follows the light / dark button.' },
+  { id: 'daylight', name: 'Daylight', note: 'Light sidebar, airy cards. The default.' },
+  { id: 'teal', name: 'Teal', note: 'Deep sidebar. Follows the light / dark button.' },
   { id: 'premium', name: 'Premium', note: 'Charcoal and gold. Always dark.' },
   { id: 'bright', name: 'Bright', note: 'Daylight showroom. Always light.' },
 ];
-const SKIN_SCHEME = { premium: 'dark', bright: 'light' };
-function currentSkin() { const s = prefGet('skin', 'teal'); return SKIN_LIST.some((x) => x.id === s) ? s : 'teal'; }
+const SKIN_SCHEME = { premium: 'dark', bright: 'light', daylight: 'light' };
+/* 'daylight' is the default, so a device that never picked a skin gets
+   the new chrome; anyone who did pick one keeps exactly what they chose. */
+function currentSkin() { const s = prefGet('skin', 'daylight'); return SKIN_LIST.some((x) => x.id === s) ? s : 'daylight'; }
 function applySkin(id) {
   const skin = SKIN_LIST.some((x) => x.id === id) ? id : 'teal';
   const root = document.documentElement;
-  if (skin === 'teal') delete root.dataset.skin; else root.dataset.skin = skin;
+  if (skin === 'teal') delete root.dataset.skin; else root.dataset.skin = skin;   // teal is the bare, attribute-free state
   // The charts read data-theme to pick the ink on heat cells, so keep it in step
   // with a skin that fixes its own scheme; teal falls back to the saved choice.
   const fixed = SKIN_SCHEME[skin];
