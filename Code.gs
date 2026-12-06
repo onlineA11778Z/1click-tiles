@@ -27,11 +27,16 @@ const APP_NAME = '1Click Tiles';
 const API_VERSION = 1;
 // Bump this whenever TABLES changes. It forces setup_ to run once more on an
 // existing Sheet, which is what creates a new tab and appends new columns.
-const SCHEMA_VERSION = '2';
+const SCHEMA_VERSION = '3';
 const MAX_STAFF = 25;          // sales floor: staff + co-admins
 const MAX_RECEPTION = 10;      // guest desks, counted separately
 const QUOTE_PREFIX = 'SSPL/Q';
 const GRANT_MINUTES = [30, 45, 60];
+/* What a quotation line may be. Tiles come from the Products tab by the box or
+   the square foot; Jaquar and Kohler fittings come from the manufacturer price
+   lists bundled with the app and are sold by the piece. */
+const QUOTE_BASES = { box: 1, sqft: 1, piece: 1 };
+const QUOTE_BRANDS = { VARMORA: 1, ICON: 1, JAQUAR: 1, KOHLER: 1 };
 const MAX_LINES = 60;
 const CELL_MAX = 49000;            // Sheets allows 50,000 characters per cell
 const ONLINE_MS = 30 * 1000;       // seen within 30 s = online
@@ -118,6 +123,21 @@ const TABLES = {
     ['status', 's'], ['time', 's'], ['note', 's'],
     ['marked_by', 's'], ['marked_by_name', 's'], ['updated_at', 's'], ['_rev', 'n'],
   ],
+  /* ---- Warehouse. What is on the shelf, and every movement that got it
+     there. Stock carries the running quantity so a phone can show it without
+     replaying history; StockMoves is the audit trail behind that number. ---- */
+  Stock: [
+    ['stock_id', 's'], ['code', 's'], ['name', 's'], ['brand', 's'], ['kind', 's'],
+    ['size', 's'], ['unit', 's'], ['location', 's'],
+    ['qty', 'n'], ['reorder', 'n'],
+    ['created_at', 's'], ['created_by', 's'], ['updated_at', 's'], ['updated_by', 's'], ['_rev', 'n'],
+  ],
+  StockMoves: [
+    ['move_id', 's'], ['date', 's'], ['time', 's'], ['timestamp', 's'],
+    ['stock_id', 's'], ['item', 's'], ['move', 's'],
+    ['qty', 'n'], ['before', 'n'], ['after', 'n'], ['note', 's'],
+    ['staff_id', 's'], ['staff_name', 's'], ['_rev', 'n'],
+  ],
   /* A guest record is never deleted on the desk's own say-so. The reception
      admin asks; only the main admin may agree. */
   DeleteRequests: [
@@ -132,12 +152,12 @@ const TABLES = {
   ],
 };
 const TABLE_NAMES = Object.keys(TABLES);
-const SYNC_TABLES = ['Settings', 'Users', 'Products', 'Quotes', 'Edits', 'Flags', 'Activity', 'Visits', 'Attendance', 'DeleteRequests'];
+const SYNC_TABLES = ['Settings', 'Users', 'Products', 'Quotes', 'Edits', 'Flags', 'Activity', 'Visits', 'Attendance', 'DeleteRequests', 'Stock', 'StockMoves'];
 
 /* Which tabs a role may sync at all. Reception never receives a price or a
    quotation; the sales floor never receives a guest's phone number. */
 const DESK_TABLES = ['Settings', 'Users', 'Activity', 'Visits', 'Attendance', 'DeleteRequests'];
-const SALES_TABLES = ['Settings', 'Users', 'Products', 'Quotes', 'Edits', 'Flags', 'Activity'];
+const SALES_TABLES = ['Settings', 'Users', 'Products', 'Quotes', 'Edits', 'Flags', 'Activity', 'Stock', 'StockMoves'];
 const ROLE_TABLES = {
   admin: SYNC_TABLES.slice(),
   coadmin: SALES_TABLES.slice(),
@@ -269,6 +289,8 @@ const FLAG_FIELDS = [
 const CLIENT_ACTIVITY = {
   quote_printed: 1, quote_shared: 1, report_exported: 1, customer_mode_on: 1,
   customer_mode_off: 1, logout: 1,
+  // Someone asked the admin to switch on a feature that is still locked.
+  feature_request: 1,
 };
 
 /* =====================================================================
@@ -342,6 +364,7 @@ const WRITE_ACTIONS = {
   changePin: 1, saveQuote: 1, setQuoteStatus: 1, saveProduct: 1, seedProducts: 1, raiseFlag: 1,
   grantFlag: 1, resolveFlag: 1, saveUser: 1, saveSettings: 1, verifyApproval: 1, logActivity: 1, resetEpoch: 1,
   saveVisit: 1, saveAttendance: 1, requestDelete: 1, decideDelete: 1, saveMedia: 1,
+  saveStock: 1, moveStock: 1,
 };
 /** Admin-only actions for the activation key; also exempt from the key gate so the owner can always reach them. */
 const KEY_ACTIONS = { getAppKey: 1, rotateAppKey: 1 };
@@ -349,6 +372,7 @@ const KEY_ACTIONS = { getAppKey: 1, rotateAppKey: 1 };
 const SALES_ACTIONS = {
   saveQuote: 1, setQuoteStatus: 1, getQuote: 1, saveProduct: 1, seedProducts: 1,
   raiseFlag: 1, grantFlag: 1, resolveFlag: 1, verifyApproval: 1, query: 1,
+  saveStock: 1, moveStock: 1,
 };
 /** The guest desk. The sales floor is refused these. */
 const DESK_ACTIONS = { saveVisit: 1, saveAttendance: 1, requestDelete: 1 };
@@ -378,6 +402,8 @@ const ACTIONS = {
   requestDelete: act_requestDelete,
   decideDelete: act_decideDelete,
   saveMedia: act_saveMedia,
+  saveStock: act_saveStock,
+  moveStock: act_moveStock,
 };
 
 function handle_(req) {
@@ -523,7 +549,7 @@ function setup_() {
     }
     writeGuide_(guide);
   }
-  ['Quotes', 'Edits', 'Products', 'Users', 'Flags', 'Activity', 'Visits', 'Attendance', 'DeleteRequests', 'Settings'].forEach(ensureTable_);
+  ['Quotes', 'Edits', 'Products', 'Users', 'Flags', 'Activity', 'Visits', 'Attendance', 'DeleteRequests', 'Stock', 'StockMoves', 'Settings'].forEach(ensureTable_);
 
   const props = PropertiesService.getScriptProperties();
   const p = props.getProperties();
@@ -904,6 +930,7 @@ function canSee_(name, r, me) {
   if (name === 'Visits' || name === 'Attendance' || name === 'DeleteRequests') {
     return isReception_(me) || isAdminRole_(me);
   }
+  if (name === 'Stock' || name === 'StockMoves') return isSales_(me);
   if (isReception_(me)) {
     if (name === 'Settings') return true;
     if (name === 'Users') return r.status !== 'deleted';
@@ -1661,6 +1688,100 @@ function act_saveAttendance(req, me) {
   });
 }
 
+/* =====================================================================
+ * Warehouse.
+ * Stock holds the running quantity so a phone shows a shelf figure
+ * without replaying history; StockMoves records how it got there. The
+ * quantity is only ever changed in here, under a lock, by applying a
+ * movement to the figure the Sheet currently holds — never by writing a
+ * total the device worked out, which two people counting at once would
+ * otherwise clobber.
+ * ===================================================================== */
+const STOCK_MOVES = { in: 1, out: 1, set: 1 };
+
+function act_saveStock(req, me) {
+  if (!isSales_(me)) throw fail_('PERM', 'The warehouse belongs to the sales side.');
+  const it = req.item || {};
+  const name = String(it.name || '').trim().slice(0, 120);
+  if (!name) throw fail_('VALIDATION', 'Give the item a name.');
+  const id = String(it.stock_id || '').trim().slice(0, 40);
+  return withLock_(function () {
+    const row = id ? findRow_('Stock', id) : null;
+    if (id && !row) throw fail_('NOTFOUND', 'That item is not in the Sheet any more.');
+    const st = stamp_();
+    const rev = nextRev_();
+    const next = row ? Object.assign({}, row) : {
+      stock_id: 'ST-' + pad_(nextSeq_('SEQ_STOCK'), 5),
+      qty: 0, created_at: st.iso, created_by: me.staff_id,
+    };
+    ['code', 'name', 'brand', 'kind', 'size', 'unit', 'location'].forEach(function (k) {
+      if (it[k] !== undefined) next[k] = String(it[k] === null ? '' : it[k]).trim().slice(0, 120);
+    });
+    next.name = name;
+    if (it.reorder !== undefined) next.reorder = Math.max(0, Number(it.reorder) || 0);
+    if (!next.unit) next.unit = 'box';
+    // An opening quantity is only honoured when the item is being created;
+    // after that the figure moves through moveStock so every change is logged.
+    let opening = 0;
+    if (!row && it.qty !== undefined) { opening = Number(it.qty) || 0; next.qty = opening; }
+    next.updated_at = st.iso;
+    next.updated_by = me.staff_id;
+    next._rev = rev;
+
+    const touched = ['Stock', 'Activity'];
+    if (row) writeRowAt_('Stock', row._row, next); else appendRows_('Stock', [next]);
+    if (!row && opening) {
+      appendRows_('StockMoves', [stockMoveRow_(me, rev, next, 'set', opening, 0, opening, 'Opening stock')]);
+      touched.push('StockMoves');
+    }
+    appendRows_('Activity', [activityRow_(me, rev, 1, row ? 'stock_edited' : 'stock_added',
+      me.name + (row ? ' edited ' : ' added ') + next.name + ' in the warehouse', next.stock_id)]);
+    commitRevs_(touched, rev);
+    return { item: strip_('Stock', next) };
+  });
+}
+
+function act_moveStock(req, me) {
+  if (!isSales_(me)) throw fail_('PERM', 'The warehouse belongs to the sales side.');
+  const id = String(req.stock_id || '').trim();
+  const move = String(req.move || '');
+  const qty = Number(req.qty);
+  const note = String(req.note || '').trim().slice(0, 300);
+  if (!STOCK_MOVES[move]) throw fail_('VALIDATION', 'A movement is in, out or set.');
+  if (!Number.isFinite(qty) || qty < 0) throw fail_('VALIDATION', 'How many?');
+  return withLock_(function () {
+    const row = findRow_('Stock', id);
+    if (!row) throw fail_('NOTFOUND', 'That item is not in the Sheet any more.');
+    const before = Number(row.qty) || 0;
+    const after = move === 'in' ? before + qty : move === 'out' ? before - qty : qty;
+    if (after < 0) {
+      throw fail_('VALIDATION', 'There are only ' + before + ' of ' + row.name +
+        ' on the shelf, so ' + qty + ' cannot go out. Record a recount if the figure is wrong.');
+    }
+    const st = stamp_();
+    const rev = nextRev_();
+    const next = Object.assign({}, row, { qty: after, updated_at: st.iso, updated_by: me.staff_id, _rev: rev });
+    writeRowAt_('Stock', row._row, next);
+    appendRows_('StockMoves', [stockMoveRow_(me, rev, next, move, qty, before, after, note)]);
+    appendRows_('Activity', [activityRow_(me, rev, 1, 'stock_moved',
+      me.name + ' recorded ' + (move === 'set' ? 'a recount of ' : move + ' ' + qty + ' ' + (next.unit || 'box') + ' for ') +
+      next.name + ' (' + before + ' → ' + after + ')', next.stock_id)]);
+    commitRevs_(['Stock', 'StockMoves', 'Activity'], rev);
+    return { item: strip_('Stock', next) };
+  });
+}
+
+function stockMoveRow_(me, rev, item, move, qty, before, after, note) {
+  const st = stamp_();
+  return {
+    move_id: 'SM-' + pad_(nextSeq_('SEQ_STOCKMOVE'), 6),
+    date: st.date, time: st.time, timestamp: st.iso,
+    stock_id: item.stock_id, item: item.name, move: move,
+    qty: qty, before: before, after: after, note: note,
+    staff_id: me.staff_id, staff_name: me.name, _rev: rev,
+  };
+}
+
 /* ---------------------------------------------------------------------
  * Deleting a guest record. The desk asks; only the main admin agrees.
  * ------------------------------------------------------------------- */
@@ -1933,8 +2054,10 @@ function validateQuote_(q) {
     l.id = String(l.id || ('l' + i)).slice(0, 40);
     if (seen[l.id]) throw fail_('VALIDATION', 'Duplicate line id on ' + where + '.');
     seen[l.id] = true;
-    if (l.p.basis !== 'box' && l.p.basis !== 'sqft') throw fail_('VALIDATION', 'Bad price basis on ' + where + '.');
-    if (l.p.brand !== 'VARMORA' && l.p.brand !== 'ICON') throw fail_('VALIDATION', 'Bad brand on ' + where + '.');
+    // Tiles are sold by the box or the square foot; sanitaryware and fittings
+    // by the piece. A quotation may carry any mixture of the three.
+    if (QUOTE_BASES[l.p.basis] !== 1) throw fail_('VALIDATION', 'Bad price basis on ' + where + '.');
+    if (QUOTE_BRANDS[l.p.brand] !== 1) throw fail_('VALIDATION', 'Bad brand on ' + where + '.');
     l.room = String(l.room || '').slice(0, 60);
     num(l.area, where + ' area');
     num(l.wbp, where + ' wastage');
