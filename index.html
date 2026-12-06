@@ -3,11 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f6e6e">
+<meta name="theme-color" content="#2563eb">
 <meta name="color-scheme" content="light dark">
 <meta name="description" content="1Click Tiles — Sani Steels tile pricing, quotations and staff reports, synced live with Google Sheets.">
 <title>1Click Tiles · Sani Steels</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230f6e6e'/%3E%3Crect x='5' y='5' width='6' height='6' rx='1' fill='%23fff'/%3E%3Crect x='13' y='5' width='6' height='6' rx='1' fill='%23fff' fill-opacity='.55'/%3E%3Crect x='5' y='13' width='6' height='6' rx='1' fill='%23fff' fill-opacity='.55'/%3E%3Crect x='13' y='13' width='6' height='6' rx='1' fill='%23fff'/%3E%3C/svg%3E">
+<!-- Installability.
+
+     Chrome will not offer to install a page, and never fires
+     beforeinstallprompt, unless it can find a manifest naming the app,
+     a start_url, display:standalone and 192px + 512px icons. The
+     manifest file was in the repo but nothing ever linked to it, so the
+     app was not installable at all and every phone fell through to
+     "Add to Home screen", which makes a browser shortcut rather than an
+     installed app. iOS ignores the manifest and reads its own meta
+     tags, so both sets are here. -->
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="1Click Tiles">
 <script id="cfg" type="application/json">{"apiUrl": "https://script.google.com/macros/s/AKfycbyFcIkdVag2Mo5eRMOPq04l-HApUAQu8rWL7sLa2O6AJe1DVxIXJZ6EMrfm_C9DRG-sww/exec"}</script>
 <style id="app-style">/* ---- app.css ---- */
 /* ==================================================================
