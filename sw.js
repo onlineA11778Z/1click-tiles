@@ -7,7 +7,7 @@
 // falls back to the cached copy if the network request fails — so a new
 // deploy reaches every phone on its next load, not after some cache delay.
 
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const CACHE_NAME = `1click-tiles-${CACHE_VERSION}`;
 
 const SHELL_FILES = [
