@@ -3404,6 +3404,164 @@ a.pin-card:active { transform: scale(.985); }
 /* The theme button is meaningless on a skin that fixes its own scheme. */
 :root[data-skin="daylight"] [data-act="toggle-theme"] { display: none; }
 
+
+/* ==================================================================
+   The 1Click Tiles layout — gradients, motion, type
+
+   This is the layout now, not an option, so these rules sit last and
+   win. Nothing is loaded over the network: the type stack prefers
+   faces already on the device and falls back cleanly, so the app
+   still opens with no connection.
+   ================================================================== */
+:root, :root[data-skin="daylight"] {
+  --font: "Inter", "SF Pro Text", -apple-system, BlinkMacSystemFont,
+          "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Inter Display", "Inter", "SF Pro Display", -apple-system,
+          BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI",
+          system-ui, Roboto, sans-serif;
+
+  --g-brand: linear-gradient(135deg, #4f8ef7 0%, #2563eb 52%, #1d4ed8 100%);
+  --g-brand-soft: linear-gradient(135deg, #eff4ff 0%, #e4edfe 100%);
+  --g-page: linear-gradient(176deg, #f6f8fc 0%, #f1f4f9 100%);
+  --g-side: linear-gradient(183deg, #ffffff 0%, #fbfcfe 100%);
+  --g-sheen: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+}
+
+body { background: var(--g-page); background-attachment: fixed; }
+h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+
+/* ---------- Chrome ---------- */
+.sidebar { background: var(--g-side); }
+.nav a.active {
+  background: var(--g-brand-soft) !important;
+  color: var(--brand-strong) !important;
+  position: relative;
+}
+/* The rail that marks the open section. */
+.nav a.active::before {
+  content: ""; position: absolute; left: -10px; top: 50%;
+  width: 3px; height: 18px; margin-top: -9px; border-radius: 0 3px 3px 0;
+  background: var(--g-brand);
+  animation: rail-in .26s cubic-bezier(.2,.9,.3,1.3) both;
+}
+@keyframes rail-in { from { transform: scaleY(0); opacity: 0; } to { transform: scaleY(1); opacity: 1; } }
+.nav a { transition: background .18s ease, color .18s ease, transform .18s cubic-bezier(.2,.9,.3,1.2); }
+.nav a:hover { transform: translateX(2px); }
+.logo-mark { background: var(--g-brand) !important; box-shadow: 0 4px 12px rgba(37,99,235,.28); }
+
+/* ---------- Buttons ---------- */
+.btn.primary {
+  background: var(--g-brand);
+  border: 0; color: #fff;
+  box-shadow: 0 2px 8px rgba(37,99,235,.26);
+  transition: transform .16s cubic-bezier(.2,.9,.3,1.25), box-shadow .18s ease, filter .18s ease;
+}
+.btn.primary:hover { transform: translateY(-1px); box-shadow: 0 7px 18px rgba(37,99,235,.34); filter: saturate(1.08); }
+.btn.primary:active { transform: translateY(0) scale(.985); }
+.btn { transition: transform .15s cubic-bezier(.2,.9,.3,1.2), background .16s ease, border-color .16s ease; }
+.btn:not(.primary):hover { transform: translateY(-1px); }
+
+/* ---------- Cards ---------- */
+.card {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,0)) border-box,
+    var(--surface) padding-box;
+  border-radius: 16px;
+}
+.kpi, .td-kpi {
+  position: relative; overflow: hidden;
+}
+/* A faint wash that lifts the top edge of every figure tile. */
+.kpi::after, .td-kpi::after {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 46%;
+  background: linear-gradient(180deg, rgba(37,99,235,.045), transparent);
+  pointer-events: none;
+}
+
+/* ---------- Section loading ----------
+   Switching section paints instantly, which on a slow phone reads as
+   nothing having happened. A sheen sweep plus a top progress bar give
+   the change a beginning and an end. */
+#page.page-in {
+  animation: sec-in .34s cubic-bezier(.22,.9,.28,1) both;
+}
+@keyframes sec-in {
+  from { opacity: 0; transform: translateY(9px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+#page.page-in > *:nth-child(1) { animation: sec-stagger .38s cubic-bezier(.22,.9,.28,1) both .02s; }
+#page.page-in > *:nth-child(2) { animation: sec-stagger .38s cubic-bezier(.22,.9,.28,1) both .06s; }
+#page.page-in > *:nth-child(3) { animation: sec-stagger .38s cubic-bezier(.22,.9,.28,1) both .10s; }
+#page.page-in > *:nth-child(4) { animation: sec-stagger .38s cubic-bezier(.22,.9,.28,1) both .14s; }
+@keyframes sec-stagger {
+  from { opacity: 0; transform: translateY(12px) scale(.995); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* The thin bar that runs while a section is coming up. */
+#secbar {
+  position: fixed; top: 0; left: 0; height: 2.5px; width: 0;
+  z-index: 9500; background: var(--g-brand);
+  box-shadow: 0 0 10px rgba(37,99,235,.55);
+  opacity: 0; pointer-events: none;
+  border-radius: 0 2px 2px 0;
+}
+#secbar.run { animation: secbar-run .62s cubic-bezier(.25,.8,.3,1) forwards; }
+@keyframes secbar-run {
+  0%   { width: 0;    opacity: 1; }
+  62%  { width: 76%;  opacity: 1; }
+  100% { width: 100%; opacity: 0; }
+}
+
+/* Skeleton shimmer, so a waiting page looks alive rather than broken. */
+.skel, .skeleton, [class*="skel-"] { position: relative; overflow: hidden; }
+.skel::after, .skeleton::after {
+  content: ""; position: absolute; inset: 0;
+  background: var(--g-sheen);
+  animation: skel-sweep 1.25s ease-in-out infinite;
+}
+
+/* ---------- The AI mark ----------
+   A drawn wordmark rather than a glyph: tight geometric AI, letter-
+   spaced to read at 16px, on the brand gradient. */
+.ai-wordmark {
+  display: inline-grid; place-items: center;
+  width: 100%; height: 100%;
+  font-family: var(--font-display);
+  font-weight: 800; letter-spacing: .035em;
+  font-size: .62em; line-height: 1;
+  font-feature-settings: "ss01" 1;
+  background: linear-gradient(180deg, #ffffff, #dbe7ff);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent;
+  text-shadow: 0 1px 0 rgba(0,0,0,.06);
+}
+.ai-btn, #wz-ai-btn {
+  background: var(--g-brand) !important;
+  color: #fff !important;
+  border: 0 !important;
+  box-shadow: 0 3px 10px rgba(37,99,235,.3);
+  transition: transform .18s cubic-bezier(.2,.9,.3,1.3), box-shadow .18s ease;
+}
+.ai-btn:hover, #wz-ai-btn:hover { transform: translateY(-1px) scale(1.04); box-shadow: 0 7px 18px rgba(37,99,235,.4); }
+.ai-btn .ai-wordmark { font-size: 12.5px; }
+.ai-mark .ai-wordmark, .ai-logo .ai-wordmark { font-size: 15px; }
+.ai-logo { background: var(--g-brand) !important; }
+.ai-mark { background: var(--g-brand) !important; }
+.qa-ic.v-ai { background: var(--g-brand); }
+.qa-ic.v-ai .ai-wordmark { font-size: 16px; }
+
+/* ---------- Honour a reduced-motion preference ---------- */
+@media (prefers-reduced-motion: reduce) {
+  #page.page-in, #page.page-in > *, #secbar.run,
+  .nav a.active::before, .skel::after, .skeleton::after { animation: none !important; }
+  .btn, .nav a, .card { transition: none !important; }
+}
+
 </style>
 </head>
 <body>
@@ -5480,10 +5638,28 @@ function renderPage(scrollTop = false) {
     void el.offsetWidth;
     el.classList.add('page-in');
     clearTimeout(UI.pageInT);
-    UI.pageInT = setTimeout(() => el.classList.remove('page-in'), 400);
+    UI.pageInT = setTimeout(() => el.classList.remove('page-in'), 700);
+    secBar();
     window.scrollTo(0, 0);
   }
 }
+/* A thin progress bar across the top whenever the section changes.
+   Painting is instant, so without it a tap on the nav can read as
+   nothing having happened on a slow phone. The element is created
+   once and reused; restarting the animation needs the class dropped
+   and a reflow forced before it goes back on. */
+function secBar() {
+  let bar = document.getElementById('secbar');
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'secbar';
+    document.body.appendChild(bar);
+  }
+  bar.classList.remove('run');
+  void bar.offsetWidth;
+  bar.classList.add('run');
+}
+
 function pageHasFocus() {
   const a = document.activeElement;
   return !!(a && $('#page') && $('#page').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
@@ -8954,20 +9130,17 @@ ACT['an-team'] = () => { PAGE_STATE.analytics.staff = ''; renderPage(); };
    ================================================================== */
 
 /* ---------- Skins: data-skin on <html>, chosen in Settings, kept per device ---------- */
-const SKIN_LIST = [
-  { id: 'daylight', name: 'Daylight', note: 'Light sidebar, airy cards. The default.' },
-  { id: 'teal', name: 'Teal', note: 'Deep sidebar. Follows the light / dark button.' },
-  { id: 'premium', name: 'Premium', note: 'Charcoal and gold. Always dark.' },
-  { id: 'bright', name: 'Bright', note: 'Daylight showroom. Always light.' },
-];
-const SKIN_SCHEME = { premium: 'dark', bright: 'light', daylight: 'light' };
-/* 'daylight' is the default, so a device that never picked a skin gets
-   the new chrome; anyone who did pick one keeps exactly what they chose. */
-function currentSkin() { const s = prefGet('skin', 'daylight'); return SKIN_LIST.some((x) => x.id === s) ? s : 'daylight'; }
+/* There is one layout now. The old teal / premium / bright skins are gone,
+   and any skin still saved on a device is deliberately ignored rather than
+   honoured — otherwise a phone that had picked one would stay on the old
+   chrome forever and never see this. */
+const SKIN_LIST = [{ id: 'daylight', name: 'Daylight', note: 'The 1Click Tiles layout.' }];
+const SKIN_SCHEME = { daylight: 'light' };
+function currentSkin() { return 'daylight'; }
 function applySkin(id) {
   const skin = SKIN_LIST.some((x) => x.id === id) ? id : 'teal';
   const root = document.documentElement;
-  if (skin === 'teal') delete root.dataset.skin; else root.dataset.skin = skin;   // teal is the bare, attribute-free state
+  root.dataset.skin = skin;
   // The charts read data-theme to pick the ink on heat cells, so keep it in step
   // with a skin that fixes its own scheme; teal falls back to the saved choice.
   const fixed = SKIN_SCHEME[skin];
@@ -9043,7 +9216,7 @@ PAGES.settings = {
       <div class="row mt-16"><span class="grow small muted">Changes are saved to the Settings tab and reach every device within 5 seconds.</span><button class="btn primary lg" type="button" data-act="set-save">${icon('check')} Save settings</button></div>
     </form>
     <div class="grid g-2 mt-24">
-      ${skinCard()}
+      ${''/* appearance picker removed: one layout */}
       <div class="card"><div class="card-h"><h3>${icon('share')} Share the app with staff</h3></div><div class="card-b">
         ${API.hosted() ? h`<p style="margin-top:0">This app is served by your Apps Script. Share this link:</p><div class="row"><input class="input" readonly value="${(S.ping && S.ping.webAppUrl) || location.href}"><button class="btn" data-act="copy-link">${icon('copy')}</button></div>`
           : h`<p style="margin-top:0">Download a copy of this app with the Sheet's address built in, then send that file to your staff on WhatsApp or email. It opens already connected — staff just sign in.</p>
@@ -12528,6 +12701,9 @@ if (!ICONS.apps) {
 // A four-point spark with a second, smaller one: the mark people now read as "AI",
 // drawn on the same 24px stroke grid as the rest of the set so it sits level with them.
 if (!ICONS.ai) ICONS.ai = '<path d="M11 3.4 12.4 7.6a4.2 4.2 0 0 0 2.6 2.6l4.2 1.4-4.2 1.4a4.2 4.2 0 0 0-2.6 2.6L11 19.8l-1.4-4.2A4.2 4.2 0 0 0 7 13l-4.2-1.4L7 10.2a4.2 4.2 0 0 0 2.6-2.6z"/><path d="M18.6 3v3.2M20.2 4.6H17"/>';
+/* The AI button shows the letters, not a sparkle. icon() returns an
+   <svg>, so the wordmark is its own helper and callers opt into it. */
+function aiMark() { return raw('<span class="ai-wordmark" aria-hidden="true">AI</span>'); }
 if (!ICONS.life) ICONS.life = '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.8 3.8M14.5 14.5l3.8 3.8M18.3 5.7l-3.8 3.8M9.5 14.5l-3.8 3.8"/>';
 if (!ICONS.pin) ICONS.pin = '<path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 17v4"/>';
 if (!ICONS.arrowL) ICONS.arrowL = '<path d="M19 12H5M11 6l-6 6 6 6"/>';
@@ -12930,7 +13106,7 @@ function wzMakeButton(id, cls, act, label, inner) {
   return b;
 }
 const wzLauncherBtn = wzMakeButton('wz-launch', 'wz-launch', 'open-wizard', 'System wizard — all settings', h`${icon('apps')}`);
-const wzAiBtn = wzMakeButton('ai-btn', 'ai-btn', 'open-ai', 'AI assistant', h`${icon('ai')}`);
+const wzAiBtn = wzMakeButton('ai-btn', 'ai-btn', 'open-ai', 'AI assistant', h`${aiMark()}`);
 
 ACT['open-wizard'] = () => go('wizard');
 
@@ -13204,7 +13380,7 @@ function qaItems() {
   const due = todoCounts();
   return [
     { id: 'wizard', label: 'System Wizard', sub: 'All settings', ic: 'apps', tone: 'v-wizard', act: 'qa-wizard' },
-    { id: 'ai', label: 'AI Assistant', sub: 'Ask your data', ic: 'ai', tone: 'v-ai', act: 'qa-ai' },
+    { id: 'ai', label: 'AI Assistant', sub: 'Ask your data', ic: 'ai', tone: 'v-ai', act: 'qa-ai', mark: true },
     { id: 'todo', label: 'To-Do List', sub: 'Tasks & chasing', ic: 'checklist', tone: 'v-todo', act: 'qa-todo', pip: due.openNow },
   ];
 }
@@ -13212,7 +13388,7 @@ function qaHtml() {
   if (!QA.open) return '';
   return h`<div class="qa-pop" id="qa-pop"><h4>Quick access</h4>
     <div class="qa-grid">${qaItems().map((it) => h`<button type="button" class="qa-item" data-act="${it.act}">
-      <span class="qa-ic-wrap"><span class="qa-ic ${it.tone}">${icon(it.ic)}</span>
+      <span class="qa-ic-wrap"><span class="qa-ic ${it.tone}">${it.mark ? aiMark() : icon(it.ic)}</span>
         ${it.pip ? h`<span class="qa-pip">${it.pip > 99 ? '99+' : it.pip}</span>` : ''}</span>
       <span class="qa-label">${it.label}<span class="qa-sub" style="display:block">${it.sub}</span></span>
     </button>`)}</div></div>`;
@@ -13252,7 +13428,7 @@ let aiModal = null;
 function aiBody() {
   return h`<div class="ai-panel">
     <div class="ai-top">
-      <span class="ai-mark">${icon('ai')}</span>
+      <span class="ai-mark">${aiMark()}</span>
       <span class="ai-seg" style="margin-left:auto">
         <button type="button" class="${AI.tab === 'assistant' ? 'on' : ''}" data-act="ai-tab" data-t="assistant">Assistant</button>
         <button type="button" class="${AI.tab === 'manager' ? 'on' : ''}" data-act="ai-tab" data-t="manager">Manager</button>
@@ -13260,7 +13436,7 @@ function aiBody() {
       <span style="width:32px;flex:none" aria-hidden="true"></span>
     </div>
     <div class="ai-body">
-      <div class="ai-logo">${icon('ai')}</div>
+      <div class="ai-logo">${aiMark()}</div>
       <h3 class="ai-h">Ask 1Click Tiles anything, in plain English</h3>
       <p class="ai-sub">${AI.tab === 'assistant'
         ? 'Answers from your own live Sheet data in seconds. Here is what you will be able to ask.'
