@@ -27,7 +27,11 @@ const APP_NAME = '1Click Tiles';
 const API_VERSION = 1;
 // Bump this whenever TABLES changes. It forces setup_ to run once more on an
 // existing Sheet, which is what creates a new tab and appends new columns.
-const SCHEMA_VERSION = '3';
+const SCHEMA_VERSION = '5';
+/* What this script can do, told to the app so it can say plainly when the
+   Sheet's script is older than the app on the phone. Raise it whenever a new
+   action or a new column is added here. */
+const GS_VERSION = 5;
 const MAX_STAFF = 25;          // sales floor: staff + co-admins
 const MAX_RECEPTION = 10;      // guest desks, counted separately
 const QUOTE_PREFIX = 'SSPL/Q';
@@ -43,6 +47,7 @@ const ONLINE_MS = 30 * 1000;       // seen within 30 s = online
 const TOKEN_MS_SHORT = 12 * 3600 * 1000;
 const TOKEN_MS_LONG = 30 * 24 * 3600 * 1000;
 const APPROVAL_MS = 30 * 60 * 1000;
+const DELETE_PIN_MS = 30 * 60 * 1000;   // a released delete PIN is good for half an hour
 const LOGIN_FAILS = 5;
 const LOGIN_LOCK_S = 300;
 const CACHE_S = 21600;             // CacheService maximum (6 h)
@@ -70,6 +75,7 @@ const TABLES = {
     ['status', 's'], ['revision', 'n'], ['notes', 's'],
     ['updated_at', 's'], ['updated_by', 's'], ['updated_by_name', 's'],
     ['_rev', 'n'], ['lines_json', 'j', 'heavy'],
+    ['jaquar_value', 'n'], ['kohler_value', 'n'],
   ],
   Edits: [
     ['edit_id', 's'], ['date', 's'], ['time', 's'], ['timestamp', 's'],
@@ -146,6 +152,11 @@ const TABLES = {
     ['raised_by', 's'], ['raised_by_name', 's'],
     ['decided_by', 's'], ['decided_by_name', 's'], ['decided_at', 's'], ['decision_note', 's'],
     ['_rev', 'n'],
+    /* The approval PIN. The admin releases it; the person who asked types it
+       back to finish the deletion. These two sit after _rev on purpose: every
+       column the Sheet already has keeps its place, so an existing tab is
+       widened rather than rebuilt. */
+    ['approval_pin', 's'], ['pin_at', 's'],
   ],
   Settings: [
     ['key', 's'], ['value', 's'], ['updated_at', 's'], ['updated_by', 's'], ['_rev', 'n'],
@@ -172,6 +183,7 @@ const STAFF_USER_COLS = ['staff_id', 'name', 'role', 'status', '_rev'];
 const MONEY_COLS = {
   dp_box: 1, mop_box: 1, dp_sqft: 1, mop_sqft: 1, taxable: 1, gst: 1, grand_total: 1,
   discount: 1, dp_total: 1, margin: 1, varmora_value: 1, icon_value: 1,
+  jaquar_value: 1, kohler_value: 1,
 };
 
 const SCHEMA = (function () {
@@ -363,8 +375,8 @@ const PUBLIC_ACTIONS = { ping: 1, login: 1 };
 const WRITE_ACTIONS = {
   changePin: 1, saveQuote: 1, setQuoteStatus: 1, saveProduct: 1, seedProducts: 1, raiseFlag: 1,
   grantFlag: 1, resolveFlag: 1, saveUser: 1, saveSettings: 1, verifyApproval: 1, logActivity: 1, resetEpoch: 1,
-  saveVisit: 1, saveAttendance: 1, requestDelete: 1, decideDelete: 1, saveMedia: 1,
-  saveStock: 1, moveStock: 1,
+  saveVisit: 1, saveAttendance: 1, requestDelete: 1, decideDelete: 1, sendDeletePin: 1, saveMedia: 1,
+  saveStock: 1, moveStock: 1, deleteStock: 1,
 };
 /** Admin-only actions for the activation key; also exempt from the key gate so the owner can always reach them. */
 const KEY_ACTIONS = { getAppKey: 1, rotateAppKey: 1 };
@@ -372,10 +384,10 @@ const KEY_ACTIONS = { getAppKey: 1, rotateAppKey: 1 };
 const SALES_ACTIONS = {
   saveQuote: 1, setQuoteStatus: 1, getQuote: 1, saveProduct: 1, seedProducts: 1,
   raiseFlag: 1, grantFlag: 1, resolveFlag: 1, verifyApproval: 1, query: 1,
-  saveStock: 1, moveStock: 1,
+  saveStock: 1, moveStock: 1, deleteStock: 1,
 };
 /** The guest desk. The sales floor is refused these. */
-const DESK_ACTIONS = { saveVisit: 1, saveAttendance: 1, requestDelete: 1 };
+const DESK_ACTIONS = { saveVisit: 1, saveAttendance: 1, requestDelete: 1, decideDelete: 1, sendDeletePin: 1 };
 const ACTIONS = {
   ping: act_ping,
   login: act_login,
@@ -401,9 +413,11 @@ const ACTIONS = {
   saveAttendance: act_saveAttendance,
   requestDelete: act_requestDelete,
   decideDelete: act_decideDelete,
+  sendDeletePin: act_sendDeletePin,
   saveMedia: act_saveMedia,
   saveStock: act_saveStock,
   moveStock: act_moveStock,
+  deleteStock: act_deleteStock,
 };
 
 function handle_(req) {
@@ -772,6 +786,7 @@ function act_ping() {
   const s = settings_();
   return {
     app: APP_NAME,
+    gsv: GS_VERSION,
     ready: true,
     adminExists: adminExists,
     products: Math.max(0, sheet_('Products').getLastRow() - 1),
@@ -868,13 +883,20 @@ function act_sync(req, me) {
   const epoch = prop_('EPOCH');
   let since = req.since && typeof req.since === 'object' ? req.since : {};
   if (req.epoch !== epoch) since = {};
-  const out = { revs: revs, epoch: epoch, me: meOf_(me), tables: {} };
+  const purge = revs.__purge || {};
+  // __purge is ours, not the device's: it goes no further than this function.
+  const counters = {};
+  TABLE_NAMES.forEach(function (n) { counters[n] = Number(revs[n] || 0); });
+  const out = { revs: counters, epoch: epoch, gsv: GS_VERSION, me: meOf_(me), tables: {} };
   // A role is only ever handed the tabs it is entitled to. Reception never
   // receives a price; the sales floor never receives a guest's details.
   const allowed = tablesFor_(me);
   allowed.forEach(function (name) {
-    const s = Number(since[name] || 0);
-    if (s > 0 && s >= (revs[name] || 0)) return;
+    let s = Number(since[name] || 0);
+    // Something was deleted from this tab since this device last read it in
+    // full, and a deletion cannot travel as a change. Send the tab whole.
+    if (s > 0 && s < Number(purge[name] || 0)) s = 0;
+    if (s > 0 && s >= (counters[name] || 0)) return;
     out.tables[name] = syncTable_(name, s, me);
   });
   const cache = CacheService.getScriptCache();
@@ -899,7 +921,7 @@ function syncTable_(name, since, me) {
   } else {
     rows = rows.filter(function (r) { return Number(r._rev || 0) > since; });
   }
-  rows = rows.filter(function (r) { return canSee_(name, r, me); });
+  rows = rows.filter(function (r) { return canSee_(name, r, me); }).map(function (r) { return redact_(name, r, me); });
   const cols = visibleCols_(name, me);
   return {
     cols: cols,
@@ -943,6 +965,19 @@ function canSee_(name, r, me) {
   }
   if (name === 'Users') return r.status !== 'deleted';
   return true;
+}
+
+/* A released delete PIN is meant for one person: the one who asked for the
+   deletion. Everybody on the desk syncs the same tab, so the column is blanked
+   on its way out to anyone else. Only the main admin, who released it, and the
+   person who has to type it back ever receive the digits. */
+function redact_(name, r, me) {
+  if (name !== 'DeleteRequests' || !r.approval_pin) return r;
+  if (isAdminRole_(me) || String(r.raised_by) === String(me.staff_id)) return r;
+  const c = {};
+  Object.keys(r).forEach(function (k) { c[k] = r[k]; });
+  c.approval_pin = '';
+  return c;
 }
 
 function visibleCols_(name, me) {
@@ -1092,7 +1127,10 @@ function act_saveQuote(req, me) {
       v: 1,
       customer: { name: q.customer.name || '', phone: q.customer.phone || '', address: q.customer.address || '' },
       notes: q.notes || '',
-      gst_bp: Number(q.gst_bp) || 1800,
+      gst_bp: isFinite(Number(q.gst_bp)) && Number(q.gst_bp) >= 0 ? Number(q.gst_bp) : 1800,
+      // '' means the quotation states nothing and is priced product by product,
+      // which is how every quotation saved before this was priced.
+      gst_mode: q.gst_mode === 'incl' || q.gst_mode === 'excl' ? q.gst_mode : '',
       lines: q.lines,
       totals: q.totals,
     };
@@ -1109,6 +1147,7 @@ function act_saveQuote(req, me) {
       lines: q.lines.length, boxes: t.boxes, sqft: t.sqft / 1000,
       taxable: t.taxable / 100, gst: t.gst / 100, grand_total: t.grand / 100, discount: t.discount / 100,
       dp_total: t.dp / 100, margin: t.margin / 100, varmora_value: t.varmora / 100, icon_value: t.icon / 100,
+      jaquar_value: Number(t.jaquar || 0) / 100, kohler_value: Number(t.kohler || 0) / 100,
       rate_edited: rateCount > 0, rate_edit_count: rateCount,
       below_dp: q.lines.some(function (l) { return l.calc && l.calc.below_dp; }),
       approved_by: approvedBy,
@@ -1741,6 +1780,39 @@ function act_saveStock(req, me) {
   });
 }
 
+/* Taking an item out of the warehouse for good. The admin's alone, because
+   the row leaves the Sheet and nothing brings it back. The movement history is
+   kept: it says what was received and issued while the item existed, and that
+   is a record of goods, not of the line in a list. */
+function act_deleteStock(req, me) {
+  if (!isAdminRole_(me)) throw fail_('PERM', 'Only the main admin can remove an item from the warehouse.');
+  const id = String(req.stock_id || '').trim();
+  if (!id) throw fail_('VALIDATION', 'Nothing was selected.');
+  const alsoMoves = !!req.with_moves;
+  return withLock_(function () {
+    const row = findRow_('Stock', id);
+    if (!row) throw fail_('NOTFOUND', 'That item is not in the Sheet any more.');
+    const rev = nextRev_();
+    const touched = ['Stock', 'Activity'];
+    const purge = ['Stock'];
+    deleteRowAt_('Stock', row._row);
+    let moves = 0;
+    if (alsoMoves) {
+      const mine = readTable_('StockMoves').filter(function (m) { return String(m.stock_id) === id; });
+      // Bottom-up: removing a row renumbers every row beneath it.
+      mine.sort(function (a, b) { return b._row - a._row; });
+      mine.forEach(function (m) { deleteRowAt_('StockMoves', m._row); moves++; });
+      if (moves) { touched.push('StockMoves'); purge.push('StockMoves'); }
+    }
+    markPurged_(purge, rev);
+    appendRows_('Activity', [activityRow_(me, rev, 1, 'stock_deleted',
+      me.name + ' deleted ' + row.name + ' from the warehouse' +
+      (moves ? ' along with ' + moves + ' movement row' + (moves === 1 ? '' : 's') : ''), id)]);
+    commitRevs_(touched, rev);
+    return { deleted: id, moves: moves };
+  });
+}
+
 function act_moveStock(req, me) {
   if (!isSales_(me)) throw fail_('PERM', 'The warehouse belongs to the sales side.');
   const id = String(req.stock_id || '').trim();
@@ -1821,31 +1893,112 @@ function act_requestDelete(req, me) {
   });
 }
 
-function act_decideDelete(req, me) {
-  if (!isAdminRole_(me)) throw fail_('PERM', 'Only the main admin can approve a deletion.');
+/* The admin releases a six-digit PIN against one request. It is written on
+   the request itself, so it reaches the person who asked on the next sync —
+   and nobody else, because redact_ blanks the column for everyone but the two
+   of them. Releasing it is the approval; typing it back is the confirmation.
+   Pressing the button again on the same request re-sends the same PIN rather
+   than inventing a second one that would leave the first still valid. */
+function act_sendDeletePin(req, me) {
+  if (!isAdminRole_(me)) throw fail_('PERM', 'Only the main admin can release the approval PIN.');
   const id = String(req.req_id || '').trim();
-  const approve = !!req.approve;
-  const note = String(req.note || '').trim().slice(0, 500);
+  if (!id) throw fail_('VALIDATION', 'Nothing was selected.');
   return withLock_(function () {
     const r = findRow_('DeleteRequests', id);
     if (!r) throw fail_('NOTFOUND', 'That request is gone.');
-    if (r.status !== 'open') throw fail_('VALIDATION', 'That request was already ' + r.status + '.');
+    if (r.status !== 'open' && r.status !== 'pin_sent') {
+      throw fail_('VALIDATION', 'That request was already ' + r.status + '.');
+    }
+    const st = stamp_();
+    const fresh = !r.approval_pin || ageMs_(r.pin_at) > DELETE_PIN_MS;
+    const pin = fresh ? String(100000 + Math.floor(Math.random() * 900000)) : String(r.approval_pin);
+    const rev = nextRev_();
+    const next = Object.assign({}, r, {
+      status: 'pin_sent',
+      approval_pin: pin,
+      pin_at: fresh ? st.iso : r.pin_at,
+      decided_by: me.staff_id, decided_by_name: me.name,
+      _rev: rev,
+    });
+    writeRowAt_('DeleteRequests', r._row, next);
+    appendRows_('Activity', [activityRow_(me, rev, 1, 'delete_pin_sent',
+      me.name + ' sent ' + r.raised_by_name + ' the approval PIN to delete ' + r.label, r.req_id)]);
+    commitRevs_(['DeleteRequests', 'Activity'], rev);
+    return { request: strip_('DeleteRequests', next) };
+  });
+}
+
+/** Milliseconds since an ISO stamp; a very long time if it is missing or unreadable. */
+function ageMs_(iso) {
+  const t = Date.parse(String(iso || ''));
+  if (!t) return Number.MAX_SAFE_INTEGER;
+  return Date.now() - t;
+}
+
+/* Who may finish a deletion:
+   - the main admin, straight away, as before; or
+   - the person who asked for it, once the admin has released a PIN to them
+     and they type it back. The PIN is good for half an hour.
+   Refusing a request stays the admin's alone. */
+function act_decideDelete(req, me) {
+  const id = String(req.req_id || '').trim();
+  const approve = !!req.approve;
+  const note = String(req.note || '').trim().slice(0, 500);
+  const pin = String(req.pin || '').replace(/[^0-9]/g, '');
+  const admin = isAdminRole_(me);
+  return withLock_(function () {
+    const r = findRow_('DeleteRequests', id);
+    if (!r) throw fail_('NOTFOUND', 'That request is gone.');
+    if (r.status !== 'open' && r.status !== 'pin_sent') {
+      throw fail_('VALIDATION', 'That request was already ' + r.status + '.');
+    }
+    let byPin = false;
+    if (!admin) {
+      if (String(r.raised_by) !== String(me.staff_id)) {
+        throw fail_('PERM', 'Only the main admin, or the person who asked, can finish this.');
+      }
+      if (!approve) throw fail_('PERM', 'Only the main admin can refuse a request.');
+      if (r.status !== 'pin_sent' || !r.approval_pin) {
+        throw fail_('PERM', 'Ask the main admin for the approval PIN first.');
+      }
+      if (ageMs_(r.pin_at) > DELETE_PIN_MS) {
+        throw fail_('VALIDATION', 'That PIN has expired. Ask the admin to send a new one.');
+      }
+      if (pin !== String(r.approval_pin)) {
+        throw fail_('VALIDATION', 'That PIN is not right. Check it with the admin.');
+      }
+      byPin = true;
+    }
     const st = stamp_();
     const rev = nextRev_();
     const touched = ['DeleteRequests', 'Activity'];
     if (approve) {
       const victim = findRow_(r.entity, r.entity_id);
-      if (victim) { deleteRowAt_(r.entity, victim._row); touched.push(r.entity); }
+      if (victim) {
+        deleteRowAt_(r.entity, victim._row);
+        touched.push(r.entity);
+        // The row is gone, and a deletion cannot travel on a delta sync.
+        markPurged_([r.entity], rev);
+      }
     }
     const next = Object.assign({}, r, {
       status: approve ? 'approved' : 'rejected',
-      decided_by: me.staff_id, decided_by_name: me.name, decided_at: st.iso,
-      decision_note: note, _rev: rev,
+      // On the PIN route the decision was the admin's, taken when they released
+      // it; the desk only carried it out. That is whose name belongs here.
+      decided_by: byPin ? r.decided_by : me.staff_id,
+      decided_by_name: byPin ? r.decided_by_name : me.name,
+      decided_at: st.iso,
+      decision_note: note || r.decision_note || '',
+      approval_pin: '',
+      _rev: rev,
     });
     writeRowAt_('DeleteRequests', r._row, next);
     appendRows_('Activity', [activityRow_(me, rev, 1, approve ? 'delete_approved' : 'delete_rejected',
-      me.name + (approve ? ' approved deleting ' : ' refused to delete ') + r.label +
-      ' (asked by ' + r.raised_by_name + ')', r.req_id)]);
+      byPin
+        ? me.name + ' deleted ' + r.label + ' with the PIN released by ' + r.decided_by_name
+        : me.name + (approve ? ' approved deleting ' : ' refused to delete ') + r.label +
+          ' (asked by ' + r.raised_by_name + ')',
+      r.req_id)]);
     commitRevs_(touched, rev);
     return { request: strip_('DeleteRequests', next), deleted: approve };
   });
@@ -2089,7 +2242,10 @@ function validateQuote_(q) {
     ['boxes', 'gross', 'net', 'dp', 'total'].forEach(function (k) { num(l.calc[k], where + ' ' + k); });
   });
   if (!q.totals || typeof q.totals !== 'object') throw fail_('VALIDATION', 'Missing quotation totals.');
-  ['boxes', 'sqft', 'taxable', 'gst', 'grand', 'discount', 'dp', 'margin', 'varmora', 'icon'].forEach(function (k) {
+  // An app still on an older version sends no jaquar/kohler figure; it
+  // reads as nought here, which is what it was before they were counted.
+  ['boxes', 'sqft', 'taxable', 'gst', 'grand', 'discount', 'dp', 'margin',
+    'varmora', 'icon', 'jaquar', 'kohler'].forEach(function (k) {
     q.totals[k] = num(q.totals[k] || 0, 'total ' + k);
   });
 }
@@ -2336,8 +2492,12 @@ function commitRevs_(names, rev) {
     r = JSON.parse(c);
   } else {
     const all = props.getProperties();
-    r = {};
-    TABLE_NAMES.forEach(function (n) { r[n] = Number(all['REV_' + n] || 0); });
+    r = { __purge: {} };
+    TABLE_NAMES.forEach(function (n) {
+      r[n] = Number(all['REV_' + n] || 0);
+      const pg = Number(all['PURGE_' + n] || 0);
+      if (pg) r.__purge[n] = pg;
+    });
   }
   names.forEach(function (n) { r[n] = rev; });
   cache.put('revs', JSON.stringify(r), REVS_CACHE_S);
@@ -2348,10 +2508,52 @@ function revs_() {
   const c = cache.get('revs');
   if (c) return JSON.parse(c);
   const all = PropertiesService.getScriptProperties().getProperties();
-  const r = {};
-  TABLE_NAMES.forEach(function (n) { r[n] = Number(all['REV_' + n] || 0); });
+  const r = { __purge: {} };
+  TABLE_NAMES.forEach(function (n) {
+    r[n] = Number(all['REV_' + n] || 0);
+    const pg = Number(all['PURGE_' + n] || 0);
+    if (pg) r.__purge[n] = pg;
+  });
   cache.put('revs', JSON.stringify(r), REVS_CACHE_S);
   return r;
+}
+
+/* ---------------------------------------------------------------------
+ * Purge marks.
+ *
+ * A delta sync carries the rows that changed. A row that has been removed
+ * changes nothing, so a device that already holds it would keep showing it
+ * until its next full load. Every removal therefore raises a purge mark on
+ * that tab: any device whose copy predates the mark is handed the tab whole
+ * on its next sync, and the row disappears there too. One extra read of one
+ * tab, once per device.
+ *
+ * The mark is kept inside the same cached object as the revision counters so
+ * the two can never be read a moment apart — a device that advanced past the
+ * mark on a stale cache would never be told to reload.
+ * ------------------------------------------------------------------- */
+function markPurged_(names, rev) {
+  const props = PropertiesService.getScriptProperties();
+  const upd = {};
+  names.forEach(function (n) { upd['PURGE_' + n] = String(rev); });
+  props.setProperties(upd);
+  const cache = CacheService.getScriptCache();
+  const c = cache.get('revs');
+  let r;
+  if (c) {
+    r = JSON.parse(c);
+  } else {
+    const all = props.getProperties();
+    r = { __purge: {} };
+    TABLE_NAMES.forEach(function (n) {
+      r[n] = Number(all['REV_' + n] || 0);
+      const pg = Number(all['PURGE_' + n] || 0);
+      if (pg) r.__purge[n] = pg;
+    });
+  }
+  if (!r.__purge) r.__purge = {};
+  names.forEach(function (n) { r.__purge[n] = rev; });
+  cache.put('revs', JSON.stringify(r), REVS_CACHE_S);
 }
 
 function nextSeq_(key) {
@@ -2652,4 +2854,87 @@ function authorizeDrive() {
     Utilities.newBlob('ok', 'text/plain', '1Click Tiles permission check.txt'));
   f.setTrashed(true);
   Logger.log('Drive permission granted. The image upload will work now.');
+}
+
+
+/* ===================================================================
+   repairTabs — run this ONCE from the editor, then delete it.
+
+   WHY THIS EXISTS
+   The Stock tab was created by an earlier build whose columns were in
+   a different order. ensureTable_() refuses to touch a tab whose
+   header does not match the code, on purpose — guessing would silently
+   write values into the wrong fields. But that check runs before every
+   single action, so one mismatched tab stops the whole app, which is
+   the "Problem talking to the Sheet" you are seeing.
+
+   WHAT IT DOES
+   Rebuilds any mismatched tab's header into the order the code expects
+   and carries every existing row across BY COLUMN NAME, so nothing is
+   lost and nothing lands in the wrong field. A tab that already matches
+   is left completely alone.
+
+   HOW TO RUN
+   Paste at the bottom of Code.gs, Save, pick "repairTabs" in the
+   dropdown, press Run, then read the Execution log.
+   =================================================================== */
+function repairTabs() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var report = [];
+
+  Object.keys(TABLES).forEach(function (name) {
+    var sh = ss.getSheetByName(name);
+    if (!sh) { report.push(name + ': no tab yet — it will be built on first use'); return; }
+
+    var want = TABLES[name].map(function (c) { return c[0]; });
+    var lastRow = sh.getLastRow();
+    var lastCol = sh.getLastColumn();
+    var got = lastCol ? sh.getRange(1, 1, 1, lastCol).getValues()[0].map(String) : [];
+
+    // Already correct for every column present? Leave it alone.
+    var ok = true;
+    for (var i = 0; i < Math.min(got.length, want.length); i++) {
+      if (got[i] !== '' && got[i] !== want[i]) { ok = false; break; }
+    }
+    if (ok) { report.push(name + ': already correct'); return; }
+
+    // Keep the rows, keyed by whatever the old header called each column.
+    var kept = [];
+    if (lastRow > 1) {
+      var vals = sh.getRange(2, 1, lastRow - 1, lastCol).getValues();
+      for (var r = 0; r < vals.length; r++) {
+        var row = vals[r];
+        var blank = true;
+        for (var c = 0; c < row.length; c++) if (String(row[c]) !== '') { blank = false; break; }
+        if (blank) continue;
+        var o = {};
+        for (var k = 0; k < got.length; k++) if (got[k]) o[got[k]] = row[k];
+        kept.push(o);
+      }
+    }
+
+    // Anything the old header had that the new one does not — say so
+    // rather than dropping it silently.
+    var lost = got.filter(function (h) { return h && want.indexOf(h) < 0; });
+
+    sh.clear();
+    sh.getRange(1, 1, 1, want.length).setValues([want])
+      .setFontWeight('bold').setBackground('#0f5f5f').setFontColor('#ffffff');
+    sh.setFrozenRows(1);
+    if (kept.length) {
+      var out = kept.map(function (o) {
+        return want.map(function (key) { return o[key] === undefined ? '' : o[key]; });
+      });
+      sh.getRange(2, 1, out.length, want.length).setValues(out);
+    }
+    report.push(name + ': REBUILT — ' + kept.length + ' row(s) carried over'
+      + (lost.length ? ' · columns not in the new layout: ' + lost.join(', ') : ''));
+  });
+
+  // Make the next request re-run setup cleanly.
+  try { CacheService.getScriptCache().remove('setup_ok'); } catch (e) {}
+  try { PropertiesService.getScriptProperties().deleteProperty('SETUP_VERSION'); } catch (e) {}
+
+  Logger.log(report.join('\n'));
+  return report.join('\n');
 }
