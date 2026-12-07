@@ -493,6 +493,8 @@ textarea.input { height: auto; min-height: 72px; padding: 9px 11px; resize: vert
 .brand-tag i { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
 .brand-tag.VARMORA i { background: var(--series-1); }
 .brand-tag.ICON i { background: var(--series-2); }
+.brand-tag.JAQUAR i { background: var(--series-3); }
+.brand-tag.KOHLER i { background: var(--series-4); }
 .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 
 /* ---------- Tables ---------- */
@@ -1407,6 +1409,50 @@ body.customer .staff-act { display: none !important; }
   font-size: 9px; color: #666;}
 .ff-rule span.dot {width: 3px; height: 3px; border-radius: 50%; background: #9bb; display: inline-block;}
 
+
+/* ==================================================================
+   On screen — the approval PIN.
+
+   Six digits the admin releases and the desk types back. It is read
+   off one screen and into another, often across a counter, so it is
+   set large, in the monospaced face, with the digits spaced and the
+   whole number selectable in one tap.
+   ================================================================== */
+.dq-card.ready { border-left-color: var(--good); }
+.dq-pin {
+  display: grid;
+  gap: 2px;
+  border: 1px dashed var(--brand);
+  border-radius: var(--radius);
+  background: var(--brand-soft);
+  padding: 10px 12px;
+}
+.dq-pin-l {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--brand-ink);
+}
+.dq-pin-v {
+  font-family: var(--mono);
+  font-size: 30px;
+  font-weight: 750;
+  letter-spacing: .14em;
+  line-height: 1.15;
+  color: var(--brand-ink);
+  font-variant-numeric: tabular-nums;
+  -webkit-user-select: all;
+  user-select: all;
+}
+.dq-pin-n { font-size: 12px; color: var(--text-2); }
+.dq-enter { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+.dq-enter .btn { min-height: 46px; }
+.dq-enter .field { margin: 0; }
+@media (max-width: 520px) {
+  .dq-enter { grid-template-columns: 1fr; }
+  .dq-pin-v { font-size: 26px; }
+}
 /* ---- motion.css ---- */
 /* ==================================================================
    Motion and loading.
@@ -1980,6 +2026,44 @@ body.customer .staff-act { display: none !important; }
 .sk-modal .modal-f .btn,
 .jk-modal .modal-f .btn { min-height: 44px; }
 
+
+/* ==================================================================
+   GST on the quotation.
+
+   This sits inside .totals, every other child of which is a two-column
+   money row. This one is a pair of controls and a sentence, so the
+   inherited layout is undone for it and put back only on the row that
+   wants it.
+   ================================================================== */
+.totals .gst-pick,
+.totals .gst-pick > div { display: block; }
+.totals .gst-pick {
+  padding: 2px 0 10px;
+  margin-bottom: 6px;
+  border-bottom: 1px dashed var(--border);
+}
+.totals .gst-pick > .row { display: flex; }
+.totals .gst-pick .small { margin-top: 6px; line-height: 1.45; }
+.gst-pick .seg { flex-wrap: nowrap; }
+.seg.sm button { padding: 6px 10px; font-size: 12px; }
+.seg button:disabled { opacity: .45; }
+.gst-pick.legacy { border-bottom-style: solid; }
+@media (max-width: 460px) {
+  .gst-pick .grow { display: none; }
+  .totals .gst-pick > .row { gap: 6px; }
+}
+
+/* A caution said inside a sentence rather than in a banner of its own:
+   a price-list code that has come off the list, or a rate the brand does
+   not publish for this item. It has to read as a warning without breaking
+   the line it sits in. */
+.warn-t {
+  color: var(--warning-text);
+  background: var(--warning-soft);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-weight: 600;
+}
 /* ---- reception-extra.css ---- */
 /* ==================================================================
    Reception, part two — the visit log's search and filters, the
@@ -3596,6 +3680,501 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
   .btn, .nav a, .card { transition: none !important; }
 }
 
+/* ---- zz-finish.css ---- */
+/* ==================================================================
+   1.1 — finish.
+
+   Loaded after every other stylesheet, so where it disagrees with an
+   earlier file it wins. Three jobs: make the display size apply to
+   everything rather than most things, let dialogs leave instead of
+   vanishing, and add the touch and arrival motion the app did not
+   have yet.
+   ================================================================== */
+
+/* ==================================================================
+   1. Display size — the parts the zoom was missing
+   ------------------------------------------------------------------
+   zz-mobile.css puts `zoom` on .app, which covers the sidebar, the
+   top bar and the page. Modals, drawers and toasts are appended to
+   <body>, outside .app, so on Extra Large the app grew and every
+   dialog stayed at 100% — the one place a person who needs larger
+   type is reading carefully.
+
+   The backdrop is deliberately left alone: it is a full-screen sheet
+   of colour and scaling it would push it past the viewport. Only the
+   box inside it scales, and its height limit is divided back down so
+   a tall dialog still fits on the screen.
+   ================================================================== */
+.modal, .drawer, .toast { zoom: var(--ui-scale, 1); }
+.modal { max-height: calc((100vh - 32px) / var(--ui-scale, 1)); }
+.drawer { bottom: auto; height: calc(100vh / var(--ui-scale, 1)); }
+@media (max-width: 720px) {
+  .modal { max-height: calc(92vh / var(--ui-scale, 1)); }
+}
+
+/* Every other length in the app that was written against the viewport.
+
+   A viewport unit does not know about zoom: 100vw inside a layer
+   scaled to 120% still means the whole screen, so the browser lays
+   the box out at the full width and then makes it a fifth wider
+   again. Each of these was a box that fitted the screen at 100% and
+   hung off it at Extra Large. Dividing by the scale gives back the
+   length that was meant, and at 100% the division changes nothing. */
+.app, .main { min-height: calc(100vh / var(--ui-scale, 1)); }
+.drawer { width: min(720px, calc(100vw / var(--ui-scale, 1))); }
+.dropdown { max-width: calc((100vw - 24px) / var(--ui-scale, 1)); }
+/* On a phone the notification list is 340px hanging leftwards off a
+   button that is already at the right edge, so part of it was always
+   past the left of the screen — 24px at 360, more at every display
+   size above Default. Under the phone layout it stops hanging off the
+   button and spans the screen under the bar instead, which is both
+   correct at every size and an easier thing to tap. */
+@media (max-width: 760px) {
+  .dropdown {
+    position: fixed;
+    top: calc(var(--top-h) + 6px); right: 10px; left: 10px;
+    width: auto !important; max-width: none;
+    transform-origin: 88% 0;
+  }
+}
+.ai-panel { max-height: min(calc(78vh / var(--ui-scale, 1)), 680px); }
+@media (max-width: 430px) {
+  .qa-pop { width: min(300px, calc((100vw - 26px) / var(--ui-scale, 1))); }
+}
+@media print {
+  /* A quotation is a priced document. Nothing chosen for a screen
+     follows it onto paper — not the display size, and not dark mode,
+     which would otherwise hand the browser a dark canvas and dark form
+     controls to print. */
+  :root { color-scheme: light !important; }
+  .app, .modal, .drawer, .toast { zoom: 1 !important; }
+  .modal { max-height: none !important; }
+  .side-dock, .dock-pop, .bn-marker, .ripple-host::after { display: none !important; }
+  /* Anything waiting to be scrolled to is printed in full. */
+  .reveal { opacity: 1 !important; transform: none !important; }
+  * { animation: none !important; transition: none !important; }
+}
+
+/* ------------------------------------------------------------------
+   The top bar, folded to the room it actually has.
+
+   A media query reads the viewport, and the top bar does not live in
+   the viewport: the sidebar takes 248px of it, and inside `zoom` the
+   whole layout is narrower again by exactly the scale. On a 390px
+   phone at Extra Large the bar laid out at 325px while every
+   max-width: 430px rule stayed asleep, and it ran 47px off the
+   screen; on a 1280px desktop at Extra Large the bar had 782px to
+   work with, overflowed by 38px, and squeezed the page title to
+   nothing.
+
+   So the width is not guessed from a breakpoint. 80-motion.js lays
+   the bar out, measures whether it fits, and if it does not, folds
+   one more thing away and measures again — writing how far it had to
+   go to data-bar on <html>. Each level below keeps everything the
+   level above folded, so the bar gives up its decoration first, its
+   duplicated routes next, and never its buttons.
+
+   data-bar="0" is set before the first paint, so nothing folds on
+   the way in.
+   ------------------------------------------------------------------ */
+
+/* 1 — the decoration goes: the keyboard hint, and the word on the
+   install button, which keeps its icon. */
+:root:not([data-bar="0"]) .top-search kbd { display: none; }
+:root:not([data-bar="0"]) #pwa-install-btn .pwa-install-label { display: none; }
+:root:not([data-bar="0"]) #pwa-install-btn {
+  width: 34px; min-width: 34px; padding: 0; justify-content: center;
+}
+
+/* 2 — what is one tap away somewhere else: the AI panel is in Quick
+   access, and the sync pill still shows its light. */
+:root[data-bar="2"] .top-actions .ai-btn,
+:root[data-bar="3"] .top-actions .ai-btn { display: none; }
+:root[data-bar="2"] .sync-pill .txt,
+:root[data-bar="3"] .sync-pill .txt { display: none; }
+:root[data-bar="2"] .sync-pill,
+:root[data-bar="3"] .sync-pill { padding: 0 8px; min-width: 0; }
+:root[data-bar="2"] .top-actions,
+:root[data-bar="3"] .top-actions { gap: 2px; }
+:root[data-bar="2"] .top-actions .icon-btn,
+:root[data-bar="3"] .top-actions .icon-btn {
+  width: 34px; min-width: 34px; flex-basis: 34px; height: 34px; padding: 0;
+}
+:root[data-bar="2"] .topbar .menu-btn,
+:root[data-bar="3"] .topbar .menu-btn { width: 34px; }
+:root[data-bar="2"] .topbar .page-title,
+:root[data-bar="3"] .topbar .page-title { min-width: 0; overflow: hidden; }
+
+/* 3 — the last fold. The wizard launcher is on the account menu too,
+   and the remaining buttons give up two pixels each. */
+:root[data-bar="3"] .top-actions .wz-launch { display: none; }
+:root[data-bar="3"] .top-actions .icon-btn {
+  width: 32px; min-width: 32px; flex-basis: 32px; height: 32px;
+}
+
+/* The quick-access popover hangs off an empty holder that sits in the
+   top bar's row. `.top-actions > div { min-width: 30px }` was written for
+   the holders that really do contain a button, and this one caught it
+   too, so an invisible 30-pixel gap rode along at the end of the bar —
+   harmless at 100%, the last straw at 120% on a 360px phone. The
+   popover is positioned against the bar itself, not against this, so
+   collapsing it moves nothing. */
+#qa-host-pop { width: 0; min-width: 0; }
+
+/* ==================================================================
+   2. Dialogs leave
+   ------------------------------------------------------------------
+   motion.css gives modals, drawers and phone sheets an arrival. They
+   had no departure: close() took them out of the document in one
+   frame, which reads as a glitch rather than a dismissal. 50-ui.js
+   now marks the backdrop .closing and waits for these.
+   ================================================================== */
+.modal-back.closing { animation: back-out 170ms cubic-bezier(.5, 0, .9, .4) both; }
+.modal-back.closing .modal { animation: modal-out 170ms cubic-bezier(.5, 0, .9, .4) both; }
+.drawer-back.closing { animation: back-out 220ms cubic-bezier(.5, 0, .9, .4) both; }
+.drawer.closing { animation: drawer-out 220ms cubic-bezier(.5, 0, .9, .4) both; }
+@keyframes back-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modal-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(8px) scale(.985); }
+}
+@keyframes drawer-out { from { transform: none; } to { transform: translateX(100%); } }
+@media (max-width: 720px) {
+  /* A sheet leaves through the edge it came from. */
+  .modal-back.closing .modal { animation-name: sheet-out; }
+  @keyframes sheet-out { from { transform: none; } to { transform: translateY(100%); } }
+}
+
+/* ==================================================================
+   3. Touch
+   ------------------------------------------------------------------
+   A phone has no hover, so the press is the whole of the feedback.
+   The ink spreads from where the finger actually landed, and the way
+   in is faster than the way out.
+   ================================================================== */
+.btn, .icon-btn, .dock-btn, .nav a, .qa-chip, .seg button, .chip, .size-btn, .bottom-nav a {
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+/* The ink has to be kept inside the button, and `overflow: hidden` is the
+   obvious way to do it — but a flex item with overflow other than visible
+   has an automatic minimum size of zero, so every button in the app would
+   have become free to shrink past its own label. ("Load price list" came
+   out as "ad price l".) clip-path cuts the same shape without touching
+   layout, and it is only on the button for the half second it is lit, so
+   even its stacking context is temporary. 80-motion.js reads the button's
+   own four corner radii into --rclip, so the ink follows the corners. */
+.ripple-host {
+  clip-path: inset(0 round var(--rclip, 10px));
+}
+.ripple-host::after {
+  content: '';
+  position: absolute;
+  left: var(--rx, 50%);
+  top: var(--ry, 50%);
+  width: var(--rr, 120px);
+  height: var(--rr, 120px);
+  margin: calc(var(--rr, 120px) / -2) 0 0 calc(var(--rr, 120px) / -2);
+  border-radius: 50%;
+  background: currentColor;
+  pointer-events: none;
+  animation: ripple 520ms cubic-bezier(.16, 1, .3, 1) forwards;
+}
+@keyframes ripple {
+  from { transform: scale(0); opacity: .20; }
+  to { transform: scale(1); opacity: 0; }
+}
+.btn.primary.ripple-host::after, .btn.danger.ripple-host::after, .dock-btn.on.ripple-host::after {
+  background: #fff;
+  opacity: .24;
+}
+
+/* ==================================================================
+   4. Arrival
+   ================================================================== */
+
+/* Figures that count up to their value when a page opens. */
+.tally, .kpis .v, .t-value, .mini-stat .v { font-variant-numeric: tabular-nums; }
+
+/* A figure that moved since the last draw gets one pulse, so a number
+   changing on a dashboard nobody is staring at still registers. */
+.bumped { animation: bump 620ms cubic-bezier(.34, 1.4, .5, 1); }
+@keyframes bump {
+  0% { transform: none; }
+  35% { transform: scale(1.055); }
+  100% { transform: none; }
+}
+
+/* Cards below the fold on arrival wait until they are scrolled to,
+   rather than playing their animation off screen. */
+.reveal { opacity: 0; transform: translateY(12px); }
+.reveal.seen {
+  opacity: 1;
+  transform: none;
+  transition: opacity 320ms cubic-bezier(.16, 1, .3, 1), transform 320ms cubic-bezier(.16, 1, .3, 1);
+}
+
+/* A redraw that answers a tap — a filter changed, a tab switched, a
+   column sorted — should read as the page replying. A redraw the
+   five-second sync caused should read as nothing at all. */
+#page.swapped > * { animation: swap-in 240ms cubic-bezier(.16, 1, .3, 1) both; }
+@keyframes swap-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ==================================================================
+   5. Charts
+   ------------------------------------------------------------------
+   A line has no idea how long it is, so 80-motion.js measures it and
+   sets --len. Bars grow out of the axis in turn; fill-box puts each
+   bar's own bottom edge at the origin, which on this chart is the
+   axis line.
+   ================================================================== */
+.draw-line {
+  stroke-dasharray: var(--len, 1200);
+  stroke-dashoffset: var(--len, 1200);
+  animation: draw-line 820ms cubic-bezier(.16, 1, .3, 1) forwards;
+}
+@keyframes draw-line { to { stroke-dashoffset: 0; } }
+
+.viz-chart.bars-in svg path.bar {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bar-grow 460ms cubic-bezier(.16, 1, .3, 1) both;
+}
+@keyframes bar-grow {
+  from { transform: scaleY(0); opacity: .35; }
+  to { transform: none; opacity: 1; }
+}
+
+/* The dot on the last reading lands after the line reaches it. */
+.draw-line ~ circle {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: dot-in 280ms cubic-bezier(.34, 1.4, .5, 1) both 680ms;
+}
+@keyframes dot-in {
+  from { opacity: 0; transform: scale(.3); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ==================================================================
+   6. The phone's bottom bar
+   ------------------------------------------------------------------
+   The sidebar rail already slides between sections. The bottom bar
+   blinked from one tab to the next; now the same pill travels.
+   ================================================================== */
+/* No `position` here: the bar is already fixed to the bottom of the
+   screen, and fixed is just as good a frame for the marker. Saying
+   `relative` dropped it out of the viewport and down to the foot of a
+   5,000-pixel page. */
+.bn-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--brand);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform 280ms cubic-bezier(.16, 1, .3, 1),
+    width 280ms cubic-bezier(.16, 1, .3, 1),
+    opacity 180ms linear;
+  will-change: transform;
+}
+.bn-marker.on { opacity: 1; }
+.bottom-nav a .ic { transition: transform 280ms cubic-bezier(.34, 1.4, .5, 1); }
+.bottom-nav a.active .ic { transform: translateY(-1px) scale(1.08); }
+.bottom-nav a:active .ic { transform: scale(.9); }
+
+/* ==================================================================
+   7. Small corrections found while measuring
+   ================================================================== */
+
+/* A disabled primary button was white text on a 45%-opacity brand
+   fill — about 2:1, unreadable. Grey it properly instead. */
+.btn:disabled, .btn[disabled] {
+  opacity: 1;
+  background: var(--surface-3);
+  border-color: var(--border);
+  color: var(--muted);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.btn:disabled svg, .btn[disabled] svg { opacity: .7; }
+.btn:disabled:hover, .btn[disabled]:hover { transform: none; box-shadow: none; }
+/* …except while it is working, where it keeps its own colour because
+   it is about to come back. */
+.btn[data-label]:disabled {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+  cursor: progress;
+}
+.btn.ghost[data-label]:disabled, .btn.sm[data-label]:disabled:not(.primary) {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+/* One focus ring for keyboard users, in one place. */
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+.btn:focus-visible, .icon-btn:focus-visible, .nav a:focus-visible, .dock-btn:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--brand-soft), 0 0 0 4px var(--brand);
+}
+
+/* Four controls came out under a thumb's size when the phone layout was
+   measured: the five buttons in the sidebar's footer rail (32px tall),
+   the sign-out button beside the name (30 × 35), and the sync light in
+   the top bar once the bar folds (26 × 32). Rather than make them
+   bigger, which would change a layout that is right, each gets an
+   invisible area that answers a touch. It grows upwards and downwards
+   into the padding that is already there, so no two of them meet and
+   nothing else loses a tap. */
+@media (pointer: coarse), (max-width: 760px) {
+  .side-dock .dock-btn, #sync-pill, .side-user button { position: relative; }
+  .side-dock .dock-btn::before,
+  #sync-pill::before { content: ''; position: absolute; inset: -5px 0; }
+  .side-user button::before { content: ''; position: absolute; inset: -4px -6px; }
+}
+
+/* Every field on a phone is 44px tall except the ones in a filter row,
+   which stayed at the 36px that suits a dense desktop toolbar. */
+@media (max-width: 720px) {
+  .filters .input { height: 42px; }
+}
+
+/* Dragging a selection across the chrome is never wanted. */
+.nav, .brandbar, .side-dock, .bottom-nav, .seg, .pill-tabs { -webkit-user-select: none; user-select: none; }
+
+/* iOS zooms the whole page when a field with text under 16px takes
+   focus, and then leaves it zoomed. */
+@media (max-width: 720px) {
+  .input, input, select, textarea { font-size: max(16px, 1em); }
+}
+
+/* ==================================================================
+   8. Dark, for the skin that is actually in use
+   ------------------------------------------------------------------
+   The moon in the top bar has not worked for some time. The app went
+   dark when it was tapped and came back light on the next open, and
+   even while it was dark the page stayed white: Daylight is the only
+   skin left, it restates every colour in light, and it is loaded after
+   the dark palette, so it won.
+
+   This is that missing half. Two attributes beat one, so it wins
+   wherever it is loaded, and it restates every token Daylight does so
+   that nothing light can leak through. The blue is the same blue, lifted
+   until it carries on a dark card; the figures were checked against the
+   surface they sit on rather than chosen by eye.
+   ================================================================== */
+:root[data-skin="daylight"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --page: #0d1117;
+  --surface: #161b22;
+  --surface-2: #1c222b;
+  --surface-3: #232a34;
+  --border: #2a313b;
+  --border-strong: #6b7686;      /* 3.5:1 on the card surface */
+  --text: #e8ecf1;
+  --text-2: #b4bcc7;
+  --muted: #9aa3b0;              /* 7.0:1 */
+
+  --brand: #4f8ef7;              /* 5.1:1 on the card surface */
+  --brand-strong: #7aabfa;
+  --brand-soft: #152c4d;
+  --brand-ink: #a9c9fb;          /* 8.1:1 on brand-soft */
+  --on-brand: #06142b;           /* 5.7:1 on the brand fill; white would be 3.2 */
+  --brand-deep: #7aabfa;
+  --link: #8ab4f8;
+
+  /* The chrome goes dark with it. */
+  --side-bg: #12171e;
+  --side-bg-2: #1a212a;
+  --side-text: #a2abb8;
+  --side-strong: #f0f4f8;
+  --side-active: #1b2b44;
+  --side-line: #232a34;
+
+  --good: #2ea043; --good-text: #56d364; --good-soft: #10261a;
+  --warning: #d29922; --warning-text: #ffd27a; --warning-soft: #332a10;
+  --serious: #f0883e; --serious-soft: #3a2416;
+  --critical: #cf3a31;   /* the count badge on it is white: 4.9:1 */
+  --critical-text: #ff8d8d; --critical-soft: #3a1b1d;
+
+  /* The dock sits on a dark rail now, so its washes invert again. */
+  --dock-bg: #161c24;
+  --dock-bd: #242b35;
+  --dock-hover: #202733;
+  --dock-pop-bd: #2a313b;
+  --dock-pop-sh: 0 16px 40px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.4);
+  --dock-zebra: #1b2129;
+
+  /* Charts: the set that was already validated for a dark card. */
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
+  --series-5: #d55181; --series-6: #0ca30c; --series-7: #9085e9; --series-8: #e66767;
+  --deemph: #4a525d;
+  --seq-1: #13304f; --seq-2: #184f95; --seq-3: #1c5cab; --seq-4: #2a78d6;
+  --seq-5: #5598e7; --seq-6: #86b6ef; --seq-7: #cde2fb;
+  --grid: #262c34; --axis: #3a414b; --ring: rgba(255, 255, 255, 0.1);
+  --skel: #242b34; --skel-hi: #303843;
+
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.45), 0 14px 28px -8px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.6);
+
+  /* The four gradients, which were the whole of the page and the whole of
+     the sidebar in white. The sheen that sweeps a skeleton is dropped from
+     55% white to 7%, which is all it takes to read as a sweep on a dark
+     card and is not a flashlight. */
+  --g-brand-soft: linear-gradient(135deg, #1b3157 0%, #16284a 100%);
+  --g-page: linear-gradient(176deg, #0f141b 0%, #0b1016 100%);
+  --g-side: linear-gradient(183deg, #141a22 0%, #10151c 100%);
+  --g-sheen: linear-gradient(90deg, transparent, rgba(255,255,255,.07), transparent);
+}
+
+/* A card lifts its top edge with a white-to-nothing gradient on the border
+   box. On white that is a hairline highlight; on a dark card it was a
+   floodlight across the whole top half, because a card with no border has
+   nothing to confine it to. Same gesture, at a twentieth of the strength. */
+:root[data-skin="daylight"][data-theme="dark"] .card {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,0)) border-box,
+    var(--surface) padding-box;
+}
+
+/* The few places a colour was written out rather than named. */
+:root[data-skin="daylight"][data-theme="dark"] .nav-group { color: #7d8793; }
+:root[data-skin="daylight"][data-theme="dark"] #side-credit { color: #7d8793 !important; }
+:root[data-skin="daylight"][data-theme="dark"] .pill.b { background: #152c4d; color: #a9c9fb; }
+/* The count beside an open section is a white pill with the brand on it.
+   On a dark rail the brand had lifted to a pale blue, so the pill was
+   light blue on white — 2.3:1. It keeps its shape and swaps which of the
+   two is the ink. */
+:root[data-skin="daylight"][data-theme="dark"] .nav a.active .count {
+  background: #7aabfa; color: #06142b;
+}
+:root[data-skin="daylight"][data-theme="dark"] .toggle .sw::after { background: #e8ecf1; }
+/* The sign-in artwork is already a deep blue; it only needs to stop
+   being brighter than the page behind it. */
+/* A percentage printed inside a stacked bar sits on whichever series
+   colour that segment happens to be, and those were chosen to read as
+   marks against the card rather than as a backing for text. A shadow
+   does not change the measured ratio, but it is what keeps the figure
+   legible on the lighter segments, in either theme. */
+.segbar div, .stack div { text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
+
+:root[data-skin="daylight"][data-theme="dark"] .auth-art {
+  background: linear-gradient(150deg, #15223f 0%, #1b3a73 48%, #080c14 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+}
 </style>
 </head>
 <body>
@@ -3621,7 +4200,16 @@ const SHELL_TEMPLATE = "<!DOCTYPE html>\n<html lang=\"en-IN\">\n<head>\n<meta ch
    ================================================================== */
 'use strict';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.3.0';
+/* What this app needs the Sheet's Apps Script to be. The script is pasted in
+   by hand, so it can lag behind an app that updates itself; when it does, the
+   app says which pieces are not there yet instead of failing quietly. */
+const NEEDS_GS = 5;
+function gsOutOfDate() { return !!(S.me && S.gsv && S.gsv < NEEDS_GS); }
+/* Only treated as out of date once the server has actually said a version:
+   an older script says nothing at all, and that is reported separately where
+   a feature is used, from the refusal itself. */
+function gsUnknown() { return !!(S.me && !S.gsv); }
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
@@ -4083,6 +4671,44 @@ function amountOn(p, boxes, covered, rate) {
    Jaquar rate is ex-GST on SDP but inclusive on NRP and MRP. A product may
    therefore carry its own gst_basis and gst_bp; brands that do not fall back
    to the table above, which is how every tile has always been priced. */
+/* ---------- The GST the quotation itself declares ----------
+   Until now GST was a fact about the product: a Varmora rate is quoted before
+   it, an ICON or Jaquar rate already contains it. That is still true of the
+   price list, but it is not always true of the quotation the customer is
+   handed — a showroom quotes a flat figure on one job and a taxable value
+   plus GST on the next, and the salesperson is the one who knows which.
+
+   So a quotation now says it outright: whether its rates include GST or have
+   it added, and at what rate. A new quotation starts at 0%, which adds
+   nothing and takes nothing out, so the total is the sum of the rates as
+   quoted. A quotation saved before this existed carries no choice at all, and
+   is priced exactly as it was then — per product, brand by brand. */
+const GST_PCTS = [0, 1200, 1800];
+const GST_MODES = [
+  ['excl', 'Excluding GST', 'GST is added on top of the rates'],
+  ['incl', 'Including GST', 'the rates already contain GST'],
+];
+/** 'excl' | 'incl' for a quotation that states its own, '' for one that does
+    not and is therefore priced product by product, as it always was. */
+function gstModeOf(doc) {
+  const m = doc && doc.gst_mode;
+  return m === 'incl' || m === 'excl' ? m : '';
+}
+/** The GST a quotation or a saved doc applies: the mode it states, and the
+    rate in basis points. A quotation that states no mode falls back to the
+    company's GST rate, because that is what the per-product pricing used. */
+function gstOf(doc) {
+  const mode = gstModeOf(doc);
+  const raw = doc ? doc.gst_bp : undefined;
+  const bp = raw === null || raw === undefined || !(Number(raw) >= 0) ? gstBp() : Number(raw);
+  return { mode, bp };
+}
+function gstModeLabel(mode, bp) {
+  if (!mode) return 'Per the price list';
+  if (!bp) return 'No GST';
+  return `${mode === 'incl' ? 'Including' : 'Excluding'} GST ${bp / 100}%`;
+}
+
 function gstBasisOf(p) {
   if (p && (p.gst_basis === 'inclusive' || p.gst_basis === 'exclusive')) return p.gst_basis;
   return GST_BASIS[p && p.brand] === 'inclusive' ? 'inclusive' : 'exclusive';
@@ -4091,9 +4717,12 @@ function gstBpOf(p, gstBp) {
   const own = p && p.gst_bp;
   return own === null || own === undefined || !(own >= 0) ? gstBp : own;
 }
-function splitGst(amount, p, gstBp) {
-  const bp = gstBpOf(p, gstBp);
-  if (gstBasisOf(p) === 'inclusive') {
+/** `mode` is the quotation's own choice; without one each product decides,
+    which is how every quotation was priced before the choice existed. */
+function splitGst(amount, p, gstBp, mode) {
+  const bp = mode ? gstBp : gstBpOf(p, gstBp);
+  if (!bp) return { taxable: amount, gst: 0, total: amount };
+  if (mode ? mode === 'incl' : gstBasisOf(p) === 'inclusive') {
     const taxable = divRound(amount * 10000, 10000 + bp);
     return { taxable, gst: amount - taxable, total: amount };
   }
@@ -4119,7 +4748,7 @@ function scenario(p, area, wbp) {
 }
 
 /** Totals for one quotation line. */
-function lineCalc(line, gstBp) {
+function lineCalc(line, gstBp, mode) {
   const p = line.p;
   let boxes;
   let area;
@@ -4143,7 +4772,7 @@ function lineCalc(line, gstBp) {
   const discount = divRound(gross * (line.disc_bp || 0), 10000);
   const net = gross - discount;
   const dpAmt = amountOn(p, boxes, covered, basisRate(p, 'dp'));
-  const g = splitGst(net, p, gstBp);
+  const g = splitGst(net, p, gstBp, mode);
   return {
     boxes, area, covered,
     qty: isPiece(p) ? boxes : null,
@@ -4161,7 +4790,7 @@ function lineCalc(line, gstBp) {
 
 function quoteTotals(lines) {
   const t = { boxes: 0, sqft: 0, qty: 0, gross: 0, discount: 0, net: 0, taxable: 0, gst: 0, grand: 0, dp: 0, margin: 0,
-    varmora: 0, icon: 0, sanitary: 0, tileLines: 0, pieceLines: 0, below_dp: false, brands: [] };
+    varmora: 0, icon: 0, jaquar: 0, kohler: 0, sanitary: 0, tileLines: 0, pieceLines: 0, below_dp: false, brands: [] };
   const brands = new Set();
   for (const l of lines) {
     const c = l.calc;
@@ -4172,8 +4801,13 @@ function quoteTotals(lines) {
     if (isPiece(l.p)) { t.qty += c.boxes; t.pieceLines += 1; } else { t.boxes += c.boxes; t.sqft += c.area; t.tileLines += 1; }
     t.gross += c.gross; t.discount += c.discount; t.net += c.net;
     t.taxable += c.taxable; t.gst += c.gst; t.grand += c.total; t.dp += c.dp; t.margin += c.margin;
+    // Four buckets now, not three: Kohler is counted apart from Jaquar so a
+    // salesperson's Kohler business can be seen on its own. `sanitary` stays
+    // as the two of them together, which is what the older screens read.
     if (l.p.brand === 'VARMORA') t.varmora += c.total;
     else if (l.p.brand === 'ICON') t.icon += c.total;
+    else if (l.p.brand === 'JAQUAR') { t.jaquar += c.total; t.sanitary += c.total; }
+    else if (l.p.brand === 'KOHLER') { t.kohler += c.total; t.sanitary += c.total; }
     else t.sanitary += c.total;
     if (c.below_dp) t.below_dp = true;
     brands.add(l.p.brand);
@@ -4193,7 +4827,13 @@ function andList(xs) {
 /* Which brands quote before GST and which quote inclusive. Tiles are decided
    by brand; sanitaryware carries its own basis per line, so the lines are
    consulted when they are there rather than guessing from the brand. */
-function gstNote(brands, gstBp, lines) {
+function gstNote(brands, gstBp, lines, mode) {
+  if (mode) {
+    if (!gstBp) return 'No GST is applied on this quotation — the rates above are the prices. Ex-warehouse Guwahati.';
+    return mode === 'incl'
+      ? `The rates above include GST at ${gstBp / 100}%, shown separately. Ex-warehouse Guwahati.`
+      : `GST at ${gstBp / 100}% is added on the rates above. Ex-warehouse Guwahati.`;
+  }
   const basisFor = (b) => {
     const mine = (lines || []).filter((l) => l.p && l.p.brand === b);
     if (mine.length) return gstBasisOf(mine[0].p);
@@ -4213,6 +4853,10 @@ function snapshot(p) {
     brand: p.brand, series: p.series, design: p.design, size: p.size, size_src: p.size_src || '',
     pcs: p.pcs, sqft: p.sqft, basis: p.basis,
     dp_box: p.dp_box, mop_box: p.mop_box, dp_sqft: p.dp_sqft, mop_sqft: p.mop_sqft,
+    // Only a sanitaryware piece carries these; on a tile they are undefined
+    // and drop out of the saved copy, which is why this stays one shape.
+    gst_basis: p.gst_basis, gst_bp: p.gst_bp,
+    rate_basis: p.rate_basis, rate_label: p.rate_label, floor_label: p.floor_label,
   };
 }
 
@@ -4381,7 +5025,8 @@ const DEFAULT_SETTINGS = {
   rec_att_status: 'Present|1st half|2nd half|Late|On duty outside|Week off|Leave|Absent',
   rec_att_cutoff: '09:30', rec_att_grace: '0', rec_roster: '',
 };
-const MONEY_Q = ['taxable', 'gst', 'grand_total', 'discount', 'dp_total', 'margin', 'varmora_value', 'icon_value'];
+const MONEY_Q = ['taxable', 'gst', 'grand_total', 'discount', 'dp_total', 'margin', 'varmora_value', 'icon_value',
+  'jaquar_value', 'kohler_value'];
 
 const S = {
   cfg: { apiUrl: '' },
@@ -4400,6 +5045,12 @@ const S = {
   catalogueFrom: 'none',    // 'sheet' | 'seed' | 'none'
   windowFrom: {},
   ping: null,
+  /* What the Apps Script behind the Sheet can do. The app on the phone updates
+     itself from GitHub Pages; the script in the Sheet is pasted in by hand, so
+     for a while the two can be a version apart. The server says which it is,
+     and the app says so plainly rather than failing in a way nobody can read.
+     0 means a script old enough not to say. */
+  gsv: 0,
   owner: '',                // credit line from the server (cannot be faked by a copy)
   appKey: '',               // activation key for this device
 };
@@ -4711,6 +5362,7 @@ async function syncNow() {
     const changed = applyTables(res.tables, { full: false });
     if (epochChanged) S.docs.clear();
     S.revs = res.revs || S.revs;
+    S.gsv = Number(res.gsv) || 0;
     S.online = res.online || [];
     if (res.me) {
       const before = JSON.stringify(S.me);
@@ -5296,7 +5948,8 @@ function segbarHtml(parts, fmt) {
         const pct = (p.value / tot) * 100;
         return h`<div title="${p.name}: ${fmt(p.value)} (${Math.round(pct)}%)" style="flex:${raw(pct.toFixed(3))} 1 0;background:${raw(p.color)}">${pct >= 12 ? Math.round(pct) + '%' : ''}</div>`;
       })}</div>
-    <div class="legend mt-8">${parts.map((p) => h`<span><i class="sw-rect" style="background:${raw(p.color)}"></i>${p.name} <b class="tnum">${fmt(p.value)}</b></span>`)}</div>`;
+    <div class="legend mt-8">${(parts.length > 2 ? parts.filter((p) => p.value > 0) : parts)
+      .map((p) => h`<span><i class="sw-rect" style="background:${raw(p.color)}"></i>${p.name} <b class="tnum">${fmt(p.value)}</b></span>`)}</div>`;
 }
 
 /* ---------- Ring meter (circular meter, same-hue lighter track) ---------- */
@@ -5493,7 +6146,7 @@ function navCounts() {
   const mine = flags.filter((f) => f.staff_id === S.me.staff_id && f.status === 'granted' && isoToMs(f.expires_at) > nowMs());
   return { flags: mine.length };
 }
-function renderNav() {
+function renderNav(force) {
   const nav = $('#nav');
   if (!nav) return;
   const counts = navCounts();
@@ -5504,6 +6157,13 @@ function renderNav() {
   }
   // A section with a single page is its own link; there is nothing to expand.
   const openOne = UI.navOpen || (ROUTES[UI.page] && ROUTES[UI.page].group) || 'home';
+  // The sync runs every five seconds and used to redraw the whole menu each
+  // time, which threw away the hover and made the links flicker. Nothing in
+  // the menu changes unless one of these does, so compare them first.
+  const sig = [UI.page, openOne, S.me && S.me.role, counts.flags, Object.keys(groups).join(','),
+    Object.keys(ROUTES).filter((n) => allowed(n)).join(',')].join('|');
+  if (!force && nav.dataset.sig === sig) return;
+  nav.dataset.sig = sig;
   setHtml(nav, h`${SECTIONS.filter((s) => (groups[s.id] || []).length).map((s) => {
     const items = groups[s.id];
     const here = items.some(([n]) => n === UI.page);
@@ -5821,7 +6481,7 @@ document.addEventListener('input', (e) => { const el = e.target.closest('[data-i
 document.addEventListener('change', (e) => { const el = e.target.closest('[data-chg]'); if (el && CHG[el.dataset.chg]) CHG[el.dataset.chg](el, e); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    const modals = $$('.modal-back, .drawer-back');
+    const modals = $$('.modal-back:not(.closing), .drawer-back:not(.closing)');
     if (modals.length) { const top = modals[modals.length - 1]; if (top.__close && !top.__sticky) top.__close(); return; }
     if (UI.notifOpen || UI.userOpen) { UI.notifOpen = false; UI.userOpen = false; renderNotif(); renderUserMenu(); }
   }
@@ -5867,11 +6527,31 @@ function openModal({ title, body, foot, size = '', sticky = false, onMount, onCl
   box.className = drawer ? 'drawer' : `modal ${size}`;
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
-  const close = () => {
+  // A dialog that simply disappears reads as a glitch — the eye never sees
+  // it go, so it feels like the app dropped it. It is taken off the screen
+  // here instead, and only then removed. Everything after the removal is
+  // unchanged, and a device set to reduce motion still gets the old
+  // instant close.
+  let closing = false;
+  const drop = () => {
     back.remove(); if (drawer) box.remove();
     untip();
     if (onClose) onClose();
     if (UI.dirty && !document.querySelector('.modal-back, .drawer-back')) setTimeout(() => { if (UI.dirty) renderPage(); }, 50);
+  };
+  const close = () => {
+    if (closing) return;
+    let quick = true;
+    try { quick = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { quick = false; }
+    if (quick || !back.isConnected) { drop(); return; }
+    closing = true;
+    back.classList.add('closing');
+    box.classList.add('closing');
+    // The dialog is already gone as far as the rest of the app is concerned:
+    // it stops taking clicks and stops being findable the moment it starts
+    // to leave, so a second Escape or a fast tap cannot land on it.
+    back.style.pointerEvents = 'none';
+    setTimeout(drop, 190);
   };
   back.__close = close;
   back.__sticky = sticky;
@@ -6151,7 +6831,8 @@ function staffStats(r) {
       const u = users.get(id);
       stats.set(id, {
         id, name: (u && u.name) || name || id, role: u ? u.role : 'staff', status: u ? u.status : 'deleted',
-        quotes: 0, revisions: 0, value: 0, taxable: 0, boxes: 0, sqft: 0, varmora: 0, icon: 0, discount: 0,
+        quotes: 0, revisions: 0, value: 0, taxable: 0, boxes: 0, sqft: 0, varmora: 0, icon: 0,
+        jaquar: 0, kohler: 0, discount: 0,
         dp: 0, margin: 0, rateQuotes: 0, rateEdits: 0, rateImpact: 0, belowDp: 0, edits: 0, flags: 0,
         billed: 0, days: new Set(), hours: new Array(24).fill(0), aspects: {}, lines: 0, last: '',
       });
@@ -6162,7 +6843,11 @@ function staffStats(r) {
     if (!inRange(q.ymd, r)) continue;
     const s = get(q.staff_id, q.staff_name);
     s.quotes += 1; s.value += q.grand_total; s.taxable += q.taxable; s.boxes += q.boxes; s.sqft += q.sqft;
-    s.varmora += q.varmora_value; s.icon += q.icon_value; s.discount += q.discount; s.dp += q.dp_total; s.margin += q.margin;
+    s.varmora += q.varmora_value; s.icon += q.icon_value;
+    // Quotations written before these columns existed have nothing in them,
+    // which reads as nought rather than as a gap in the row.
+    s.jaquar += Number(q.jaquar_value || 0); s.kohler += Number(q.kohler_value || 0);
+    s.discount += q.discount; s.dp += q.dp_total; s.margin += q.margin;
     s.lines += q.lines; s.revisions += Math.max(0, q.revision - 1);
     if (q.rate_edited) s.rateQuotes += 1;
     if (q.below_dp) s.belowDp += 1;
@@ -7138,7 +7823,10 @@ PAGES.dashboard = {
       <div class="grid g-2 mt-16">
         <div class="card"><div class="card-h"><h3>${icon('layers')} Brand split</h3><span class="sub">this month</span></div>
           <div class="card-b">
-            ${segbarHtml([{ name: 'VARMORA', value: sum(qMonth, (q) => q.varmora_value), color: 'var(--series-1)' }, { name: 'ICON', value: sum(qMonth, (q) => q.icon_value), color: 'var(--series-2)' }], (v) => inrShort(v))}
+            ${segbarHtml([{ name: 'VARMORA', value: sum(qMonth, (q) => q.varmora_value), color: 'var(--series-1)' },
+              { name: 'ICON', value: sum(qMonth, (q) => q.icon_value), color: 'var(--series-2)' },
+              { name: 'JAQUAR', value: sum(qMonth, (q) => Number(q.jaquar_value || 0)), color: 'var(--series-3)' },
+              { name: 'KOHLER', value: sum(qMonth, (q) => Number(q.kohler_value || 0)), color: 'var(--series-4)' }], (v) => inrShort(v))}
             <div class="kpis mt-16" style="grid-template-columns:1fr 1fr">
               <div><div class="l">Quotations</div><div class="v">${numText(qMonth.length)}</div></div>
               <div><div class="l">Average value</div><div class="v">${inrShort(qMonth.length ? valMonth / qMonth.length : 0)}</div></div>
@@ -7254,7 +7942,11 @@ setInterval(() => { $$('.countdown[data-until]').forEach((el) => { el.textConten
 function newDraft() {
   return {
     quote_no: '', base_revision: 0, client_id: uuid(), customer: { name: '', phone: '', address: '' }, notes: '',
-    lines: [], approval: null, approvedBy: '', status: 'new', dirty: false, saved_at: '', gst_bp: gstBp(),
+    lines: [], approval: null, approvedBy: '', status: 'new', dirty: false, saved_at: '',
+    // The quotation states its own GST from here on. It starts at nothing
+    // added and nothing taken out, so the total is the sum of the rates as
+    // they are quoted; the salesperson turns it on when the job needs it.
+    gst_mode: 'excl', gst_bp: 0,
   };
 }
 async function loadDraft() {
@@ -7269,8 +7961,8 @@ const saveDraftLocal = debounce(() => { if (S.me && S.draft) KV.set(nsKey('draft
 function recalcDraft() {
   const d = S.draft;
   if (!d) return;
-  const g = d.gst_bp || gstBp();
-  for (const l of d.lines) l.calc = lineCalc(l, g);
+  const g = gstOf(d);
+  for (const l of d.lines) l.calc = lineCalc(l, g.bp, g.mode);
   d.totals = quoteTotals(d.lines);
 }
 function touchDraft() { S.draft.dirty = true; if (S.draft.status === 'saved') S.draft.status = 'edited'; recalcDraft(); saveDraftLocal(); }
@@ -7337,14 +8029,19 @@ PAGES.quote = {
    lists. The tile index is in memory already; Jaquar and Kohler are a few
    megabytes of sibling files, so they are fetched the first time someone
    actually asks for sanitaryware and are searched together from then on. */
-const QUOTE_BRANDS = [['ALL', 'All brands'], ['VARMORA', 'VARMORA'], ['ICON', 'ICON'], ['SANITARY', 'Sanitary']];
+/* Kohler stands on its own, beside Jaquar and the two tile brands, rather
+   than behind one "Sanitary" chip: the two price lists are priced on
+   different rates, quoted to different customers and now counted
+   separately on the quotation, so they are searched separately too. */
+const QUOTE_BRANDS = [['ALL', 'All brands'], ['VARMORA', 'VARMORA'], ['ICON', 'ICON'], ['JAQUAR', 'Jaquar'], ['KOHLER', 'Kohler']];
+const JK_CHIP = { JAQUAR: 'J', KOHLER: 'K' };
 const JK_RESULTS = 24;
 
 INP['q-search'] = debounce((el) => { qs().query = el.value; renderResults(); }, 90);
 ACT['q-brand'] = (el) => {
   qs().brand = el.dataset.b;
   $$('[data-act="q-brand"]').forEach((b) => b.classList.toggle('on', b === el));
-  if (el.dataset.b === 'SANITARY') jkEnsure();
+  if (JK_CHIP[el.dataset.b]) jkEnsure();
   renderResults();
 };
 ACT['q-jk-load'] = () => { jkEnsure(); renderResults(); };
@@ -7358,7 +8055,7 @@ function renderResults() {
   if (!host) return;
   const st = qs();
   const q = (st.query || '').trim();
-  if (st.brand === 'SANITARY') { setHtml(host, sanitaryResults(q, true)); return; }
+  if (JK_CHIP[st.brand]) { setHtml(host, sanitaryResults(q, true, JK_CHIP[st.brand])); return; }
   if (!q) {
     setHtml(host, picksHtml());
     return;
@@ -7378,33 +8075,37 @@ function renderResults() {
 
 /** The sanitaryware half of the results. `only` is the Sanitary tab, where
     this is the whole screen; otherwise it sits under the tile matches. */
-function sanitaryResults(q, only) {
+function sanitaryResults(q, only, brandId) {
+  // One brand's chip, or the sanitaryware block under the tile matches.
+  const picked = brandId ? JK_BRANDS.find((b) => b.id === brandId) : null;
+  const who = picked ? picked.title : 'Jaquar and Kohler';
+  const title = picked ? picked.title : 'Sanitaryware';
+  const names = picked ? picked.title : 'Jaquar · Kohler';
   const head = (sub, body) => h`<div class="jkq">
-    <div class="jkq-h">${icon('layers')}<b>Sanitaryware</b><span class="grow small muted">${sub}</span></div>${body}</div>`;
+    <div class="jkq-h">${icon('layers')}<b>${title}</b><span class="grow small muted">${sub}</span></div>${body}</div>`;
   if (JK_ALL.state === 'failed') {
-    return head('Jaquar · Kohler', h`<div class="banner danger" style="margin:12px">${icon('alert')}<div class="grow">${JK_ALL.err}</div>
+    return head(names, h`<div class="banner danger" style="margin:12px">${icon('alert')}<div class="grow">${JK_ALL.err}</div>
       <button class="btn sm" data-act="q-jk-load">${icon('sync')} Try again</button></div>`);
   }
   if (JK_ALL.state === 'loading') {
-    return head('Jaquar · Kohler', h`<div class="jkq-wait"><span class="jkq-spin" aria-hidden="true"></span>
+    return head(names, h`<div class="jkq-wait"><span class="jkq-spin" aria-hidden="true"></span>
       <div><b>Loading the Jaquar and Kohler price lists…</b>
-        <div class="small muted">About 3 MB of prices, fetched once. Tiles can be searched while this finishes.</div></div></div>`);
+        <div class="small muted">About 4 MB of prices, fetched once. Tiles can be searched while this finishes.</div></div></div>`);
   }
   if (JK_ALL.state === 'idle') {
-    return head('Jaquar · Kohler', h`<div class="jkq-wait">
-      <div class="grow"><b>Search Jaquar and Kohler too</b>
-        <div class="small muted">Both price lists at once — ${q ? h`“${q}” across every brand` : 'by name, item code or our SSPL code'}. About 3 MB, loaded once a day.</div></div>
+    return head(names, h`<div class="jkq-wait">
+      <div class="grow"><b>Search ${who} too</b>
+        <div class="small muted">${q ? h`“${q}” in the price list` : 'By name, item code or our SSPL code'}. About 4 MB, loaded once a day.</div></div>
       <button class="btn primary" data-act="q-jk-load">${icon('download')} Load price lists</button></div>`);
   }
   if (!q) {
-    return head(`${numText(jkTotal())} items`, h`<div class="empty" style="padding:22px">${icon('search')}<b>Search sanitaryware</b>Name, item code or our SSPL code — Jaquar and Kohler together.</div>`);
+    return head(`${numText(jkTotal(brandId))} items`, h`<div class="empty" style="padding:22px">${icon('search')}<b>Search ${picked ? picked.title : 'sanitaryware'}</b>Name, item code or our SSPL code.</div>`);
   }
-  const { rows, more } = jkSearchAll(q, JK_RESULTS);
+  const { rows, more } = jkSearchAll(q, JK_RESULTS, brandId);
   if (!rows.length) {
-    return head('Jaquar · Kohler', h`<div class="empty" style="padding:18px">${icon('search')}<b>No fitting matches “${q}”</b>Try the item code, or a single word of the name.</div>`);
+    return head(names, h`<div class="empty" style="padding:18px">${icon('search')}<b>No ${picked ? picked.title : 'fitting'} matches “${q}”</b>Try the item code, or a single word of the name.</div>`);
   }
-  const showDp = canSeeDp();
-  return head(`${rows.length}${more ? '+' : ''} of ${numText(jkTotal())} items`, h`${JK_ALL.err
+  return head(`${rows.length}${more ? '+' : ''} of ${numText(jkTotal(brandId))} items`, h`${JK_ALL.err
     ? h`<div class="banner warn" style="margin:12px">${icon('alert')}<div class="grow">${JK_ALL.err}</div></div>` : ''}
     <ul class="jkq-list">${rows.map((r) => {
       const p = jkProduct(r.b, r.i);
@@ -7415,7 +8116,7 @@ function sanitaryResults(q, only) {
           <div class="r-meta mono">${p.id}${p.alias ? ` · ${p.alias}` : ''}</div>
         </div>
         <div class="jkq-buy">
-          <div class="jkq-rate"><b>${inr(p.mop_box)}</b><span>/pc${showDp && p.dp_box ? ` · DP ${inr(p.dp_box, { dec: 0 })}` : ''}</span></div>
+          <div class="jkq-rate"><b>${inr(p.mop_box)}</b><span>/pc · ${p.rate_label}${p.dp_box ? h` · floor ${inr(p.dp_box, { dec: 0 })}` : ''}</span></div>
           <button class="btn sm primary jkq-add" data-act="q-jk-add" data-b="${r.b}" data-i="${r.i}">${icon('plus')} Add</button>
         </div></li>`;
     })}</ul>
@@ -7605,8 +8306,9 @@ function renderPanel() {
     ${d.lines.length ? h`<div>${d.lines.map((l, i) => lineRow(l, i, showDp))}</div>`
       : h`<div class="empty" style="padding:26px 16px">${icon('plusdoc')}<b>Nothing on it yet</b>Search above for a tile or a Jaquar / Kohler fitting — each room becomes a line, and skirting can be cut from any tile line.</div>`}
     ${d.lines.length ? h`<div class="totals">
-      <div><span class="text-2">Taxable value</span><span>${inr(t.taxable)}</span></div>
-      <div><span class="text-2">GST @ ${(d.gst_bp || gstBp()) / 100}%</span><span>${inr(t.gst)}</span></div>
+      ${gstPicker(d)}
+      ${t.gst ? h`<div><span class="text-2">Taxable value</span><span>${inr(t.taxable)}</span></div>
+      <div><span class="text-2">GST @ ${gstOf(d).bp / 100}%</span><span>${inr(t.gst)}</span></div>` : ''}
       <div class="grand"><span>Grand total</span><span>${inr(t.grand)}</span></div>
       ${showDp ? h`<div class="dp-only small"><span class="text-2">DP total · margin</span><span>${inr(t.dp)} · <b style="color:${raw(t.margin < 0 ? 'var(--critical-text)' : 'var(--good-text)')}">${inr(t.margin)}${t.marginPct === null ? '' : ` (${t.marginPct}%)`}</b></span></div>` : ''}
       <div class="small muted">${[t.tileLines ? `${t.boxes} boxes · ${sqftText(t.sqft)} sq.ft` : '', t.pieceLines ? plural(t.qty, 'piece', 'pieces') : '',
@@ -7622,6 +8324,55 @@ function renderPanel() {
     setHtml(bar, h`${icon('docs')}<span class="grow" style="text-align:left">Quotation · ${d.lines.length} line${d.lines.length > 1 ? 's' : ''}</span><b>${inr(t.grand, { dec: 0 })}</b>`);
   }
 }
+/* ---------- GST on the quotation ----------
+   Whether the rates already contain GST or have it added, and at what rate,
+   is not a fact about the tile — it is a decision about this quotation, and
+   the salesperson standing in front of the customer is the one making it.
+   A new quotation starts at 0%: nothing is added, nothing is taken out, and
+   the total is the sum of the rates as quoted.
+
+   A quotation saved before this existed states nothing, and is left priced
+   the way it was — per product, brand by brand — until someone deliberately
+   switches it over. */
+function gstPicker(d) {
+  const g = gstOf(d);
+  if (!g.mode) {
+    return h`<div class="gst-pick legacy">
+      <div class="row wrap" style="gap:8px;align-items:center">
+        <span class="text-2 grow">GST ${g.bp / 100}% · priced per the price list, as this quotation was saved</span>
+        <button class="btn sm ghost" data-act="q-gst-own">Set it on the quotation</button>
+      </div></div>`;
+  }
+  return h`<div class="gst-pick">
+    <div class="row wrap" style="gap:8px;align-items:center">
+      <span class="text-2">GST</span>
+      <div class="seg sm" role="group" aria-label="GST rate">${GST_PCTS.map((bp) => h`<button class="${g.bp === bp ? 'on' : ''}"
+        data-act="q-gst-pct" data-v="${bp}">${bp / 100}%</button>`)}</div>
+      <span class="grow"></span>
+      <div class="seg sm" role="group" aria-label="How GST is applied">${GST_MODES.map(([id, label]) => h`<button class="${g.mode === id ? 'on' : ''}"
+        ${g.bp ? '' : raw('disabled')} data-act="q-gst-mode" data-v="${id}">${label.replace(' GST', '')}</button>`)}</div>
+    </div>
+    <div class="small muted">${!g.bp ? 'No GST is added and none is taken out — the total is the rates as they are quoted.'
+      : g.mode === 'incl' ? `The rates already contain GST at ${g.bp / 100}%, so it is shown separately rather than added.`
+        : `GST at ${g.bp / 100}% is added on top of the rates.`}</div>
+  </div>`;
+}
+ACT['q-gst-pct'] = (el) => {
+  S.draft.gst_bp = Number(el.dataset.v) || 0;
+  if (!gstModeOf(S.draft)) S.draft.gst_mode = 'excl';
+  touchDraft(); renderPanel();
+};
+ACT['q-gst-mode'] = (el) => {
+  S.draft.gst_mode = el.dataset.v === 'incl' ? 'incl' : 'excl';
+  touchDraft(); renderPanel();
+};
+ACT['q-gst-own'] = () => {
+  // Taking an older quotation onto the new footing: it keeps the rate it was
+  // saved with, and from here the quotation says how it is applied.
+  S.draft.gst_mode = 'excl';
+  touchDraft(); renderPanel();
+};
+
 /** The saved-banner + action footer. Kept separate so typing in the customer
  *  or notes fields can refresh the Save button without re-rendering those fields. */
 function quoteChrome(d) {
@@ -7654,10 +8405,11 @@ function lineRow(l, i, showDp) {
       <div class="meta">${qty}</div>
       ${l.skirt ? h`<div class="meta">${icon('layers')} cut from this tile · ${l.skirt.strips} strip${l.skirt.strips > 1 ? 's' : ''} of ${l.skirt.in}″ per tile → ${plural(l.skirt.tiles, 'tile', 'tiles')}</div>` : ''}
       <div class="meta">Rate ${inr(c.rate)}${unitLabel(p)}
+        ${p.rate_label && !UI.customer && (canEditRates() || showDp) ? h` <span class="badge dp-only">${p.rate_label}</span>` : ''}
         ${rateChanged(l) ? h` <span class="badge warn" title="${l.rate.reason}">${icon('star')}edited from <span class="strike">${inr(l.rate.orig)}</span></span>` : ''}
         ${l.rate && l.rate.dp_remark ? h` <span class="badge critical dp-only" title="${l.rate.dp_remark}">${icon('shield')}remark</span>` : ''}
         ${l.disc_bp ? h` · less ${pctText(l.disc_bp)}` : ''}
-        ${showDp && c.below_dp ? h` <span class="badge critical dp-only">${icon('alert')}below DP</span>` : ''}</div>
+        ${c.below_dp && (showDp || isPiece(p)) ? h` <span class="badge critical dp-only">${icon('alert')}below ${isPiece(p) && p.floor_label ? p.floor_label : 'DP'}</span>` : ''}</div>
       <div class="acts staff-act">
         <button class="btn sm ghost" data-act="q-line-edit" data-n="${i}">${icon('edit')} Edit</button>
         <button class="btn sm ghost" data-act="q-line-rate" data-n="${i}" ${canEditRates() ? '' : raw('disabled title="Rate editing is turned off for your account"')}>${icon('rupee')} Rate</button>
@@ -7759,7 +8511,7 @@ function skirtLine(parent, plan) {
   // The below-DP remark is the approver's word about one particular line; a
   // new line earns its own, through the usual approval.
   if (line.rate) delete line.rate.dp_remark;
-  line.calc = lineCalc(line, S.draft.gst_bp || gstBp());
+  line.calc = lineCalc(line, gstOf(S.draft).bp, gstOf(S.draft).mode);
   return line;
 }
 
@@ -7874,9 +8626,10 @@ function lineEditor(n, focusRate) {
   const orig = S.draft.lines[n];
   if (!orig) return;
   const l = JSON.parse(JSON.stringify(orig));
-  const p = l.p;
+  const dgst = gstOf(S.draft);
+  let p = l.p;
   const unit = unitLabel(p);
-  const catalogue = basisRate(p, 'mop');
+  let catalogue = basisRate(p, 'mop');
   const showDp = canSeeDp();
   const allowRate = canEditRates();
   const dpRate = basisRate(p, 'dp');
@@ -7901,11 +8654,14 @@ function lineEditor(n, focusRate) {
         <label class="field"><span>Discount %</span><input class="input" name="disc" inputmode="decimal" value="${l.disc_bp / 100}"></label>
       </div>
       ${piece ? h`<div class="small muted">${p.brand}${p.series ? ' · ' + p.series : ''} · code ${p.id}${p.alias ? ' · ' + p.alias : ''}</div>` : ''}
+      ${piece && p.rates ? h`<div class="col" style="gap:6px">
+        ${jkBasisField(p.brand, p.rate_basis, 'le-basis', p)}
+        <div class="small muted" id="le-basis-line">${jkRateLine(p)}</div></div>` : ''}
       <div class="card" style="box-shadow:none">
         <div class="card-h" style="min-height:0;padding:11px 14px"><h3>${icon('rupee')} Selling rate ${unit}</h3>${rateChanged(l) ? h`<span class="badge warn">${icon('star')}edited</span>` : ''}</div>
         <div class="card-b">
           ${allowRate ? h`<div class="form-grid">
-              <div class="field"><span>Catalogue rate</span><div class="input" style="display:flex;align-items:center" readonly>${inr(catalogue)}${unit}</div></div>
+              <div class="field"><span>Catalogue rate</span><div class="input" id="le-cat" style="display:flex;align-items:center" readonly>${inr(catalogue)}${unit}</div></div>
               <label class="field"><span>Quoted rate ${unit}</span><input class="input" name="rate" id="le-rate" inputmode="decimal" value="${(l.rate ? l.rate.value : catalogue) / 100}"></label>
               <label class="field"><span>Reason for the change</span><select class="input" name="reason"><option value="">— choose —</option>${RATE_REASONS.map((r) => h`<option ${l.rate && l.rate.reason === r ? raw('selected') : ''}>${r}</option>`)}</select></label>
               <label class="field"><span>Note <span class="hint">optional</span></span><input class="input" name="note" value="${l.rate ? l.rate.note : ''}" maxlength="200"></label>
@@ -7950,7 +8706,8 @@ function lineEditor(n, focusRate) {
       if (!next.rate) next.rate = { orig: catalogue, value: catalogue, reason: (v.reason || ''), note: (v.note || '').trim(), by: S.me.staff_id, by_name: S.me.name, at: new Date(nowMs()).toISOString() };
       next.rate.dp_remark = remark;
     } else if (next.rate) delete next.rate.dp_remark;
-    next.calc = lineCalc(next, S.draft.gst_bp || gstBp());
+    next.p = p;
+    next.calc = lineCalc(next, dgst.bp, dgst.mode);
     return next;
   };
   const preview = () => {
@@ -7971,10 +8728,25 @@ function lineEditor(n, focusRate) {
       ${showDp ? h`<div class="dp-only"><div class="l">Margin</div><div class="v" style="color:${raw(c.margin < 0 ? 'var(--critical-text)' : 'var(--good-text)')}">${inr(c.margin, { dec: 0 })}</div><div class="d">on DP ${inr(c.dp, { dec: 0 })}</div></div>`
         : h`<div><div class="l">Rate change</div><div class="v">${change ? (change > 0 ? '+' : '') + change + '%' : '—'}</div><div class="d">vs catalogue</div></div>`}</div>
       ${rateChanged(nx) ? h`<div class="banner warn mt-12" style="margin-bottom:0">${icon('star')}<div>Rate ${change > 0 ? 'raised' : 'reduced'} by <b>${Math.abs(change)}%</b> (${inr(catalogue)} → ${inr(nx.rate.value)}${unit}). It will be logged under your ID and marked on the printed quotation.</div></div>` : ''}
-      ${showDp && c.below_dp ? h`<div class="banner danger mt-8 dp-only" style="margin-bottom:0">${icon('alert')}<div>This is <b>below DP</b>. ${canApprove() ? 'You can approve it yourself — write the remark above.' : 'An admin or co-admin will have to approve the quotation.'}</div></div>` : ''}`);
+      ${c.below_dp && (showDp || piece) ? h`<div class="banner danger mt-8 dp-only" style="margin-bottom:0">${icon('alert')}<div>This is <b>below ${piece && p.floor_label ? p.floor_label : 'DP'}</b>${piece && p.dp_box ? h` — the limit is ${inr(p.dp_box)}${unit}` : ''}. ${canApprove() ? 'You can approve it yourself — write the remark above.' : 'An admin or co-admin will have to approve the quotation.'}</div></div>` : ''}`);
   };
   f.addEventListener('input', preview);
   f.addEventListener('change', preview);
+  const basis = $('#le-basis', f);
+  if (basis) {
+    basis.onchange = () => {
+      p = jkReprice(p, basis.value);
+      catalogue = basisRate(p, 'mop');
+      const cat = $('#le-cat', f);
+      if (cat) setHtml(cat, h`${inr(catalogue)}${unit}`);
+      const rateBox = $('#le-rate', f);
+      // The typed rate was the old basis's; it follows the new one unless the
+      // salesperson had deliberately moved off it.
+      if (rateBox && !l.rate) rateBox.value = catalogue / 100;
+      setHtml($('#le-basis-line', f), jkRateLine(p));
+      preview();
+    };
+  }
   const reset = $('#le-reset', f);
   if (reset) reset.onclick = () => { $('#le-rate', f).value = catalogue / 100; preview(); };
   $$('[data-pct]', f).forEach((b) => { b.onclick = () => { $('#le-rate', f).value = (Math.round(catalogue * (1 + Number(b.dataset.pct) / 100)) / 100).toFixed(2); preview(); }; });
@@ -8013,13 +8785,13 @@ function quotePayload() {
   return {
     quote_no: d.quote_no, client_id: d.client_id, base_revision: d.base_revision,
     customer: { name: d.customer.name.trim(), phone: d.customer.phone.trim(), address: d.customer.address.trim() },
-    notes: d.notes.trim(), gst_bp: d.gst_bp || gstBp(),
+    notes: d.notes.trim(), gst_bp: gstOf(d).bp, gst_mode: gstOf(d).mode,
     // `skirt` is the working behind a skirting line — kept with the line so a
     // saved quotation can still show why that many boxes were ordered.
     lines: d.lines.map((l) => ({ id: l.id, room: l.room, pid: l.pid, p: l.p, mode: l.mode, area: l.area, boxes_in: l.boxes_in, wbp: l.wbp, disc_bp: l.disc_bp, rate: l.rate, skirt: l.skirt, calc: l.calc })),
     // qty and sanitary ride along for the printed copies: without the piece
     // count a saved mixed quotation prints "+ 0 pieces" next to its boxes.
-    totals: { boxes: t.boxes, sqft: t.sqft, qty: t.qty, taxable: t.taxable, gst: t.gst, grand: t.grand, discount: t.discount, dp: t.dp, margin: t.margin, varmora: t.varmora, icon: t.icon, sanitary: t.sanitary },
+    totals: { boxes: t.boxes, sqft: t.sqft, qty: t.qty, taxable: t.taxable, gst: t.gst, grand: t.grand, discount: t.discount, dp: t.dp, margin: t.margin, varmora: t.varmora, icon: t.icon, jaquar: t.jaquar, kohler: t.kohler, sanitary: t.sanitary },
   };
 }
 async function saveQuote({ print = false } = {}) {
@@ -8035,6 +8807,13 @@ async function saveQuote({ print = false } = {}) {
     const res = await write('saveQuote', { quote: quotePayload(), approval: d.approval || undefined }, { queue: true });
     applySavedQuote(res);
     toast(`${res.duplicate ? 'Already saved' : 'Saved'} ${res.quote.quote_no}${res.quote.rate_edit_count ? ' · rate edits logged' : ''}`, 'good');
+    // The totals that were saved are right either way; it is only the GST
+    // choice itself that an older script has nowhere to put, so reopening the
+    // quotation would show the company rate again. Say so rather than let it
+    // be found out later.
+    if (gstModeOf(d) && S.gsv < NEEDS_GS) {
+      toast('Saved. The Sheet is still running an older script, so the GST setting on this quotation will not be remembered if it is reopened. The admin can update it from Sync & data.', 'warn', 11000);
+    }
     if (print) printQuote(res.quote.quote_no, 'customer');
   } catch (e) {
     if (e.queued) {
@@ -8167,8 +8946,11 @@ function quoteText(q, doc) {
     L.push(`   ${l.disc_bp ? `${inr(c.gross)} less ${pctText(l.disc_bp)} = ` : ''}${inr(c.net)}`);
   });
   const t = doc.totals;
-  L.push('', `Taxable: ${inr(t.taxable)}`, `GST ${(doc.gst_bp || gstBp()) / 100}%: ${inr(t.gst)}`, `*TOTAL: ${inr(t.grand)}*`, '');
-  L.push(gstNote([...new Set(doc.lines.map((l) => l.p.brand))].sort(), doc.gst_bp || gstBp(), doc.lines));
+  const g = gstOf(doc);
+  L.push('');
+  if (t.gst) L.push(`Taxable: ${inr(t.taxable)}`, `GST ${g.bp / 100}%: ${inr(t.gst)}`);
+  L.push(`*TOTAL: ${inr(t.grand)}*`, '');
+  L.push(gstNote([...new Set(doc.lines.map((l) => l.p.brand))].sort(), g.bp, doc.lines, g.mode));
   L.push(`Valid ${setNum('quote_validity_days')} days. — ${S.me.name}, ${S.settings.company_name}`);
   return L.join('\n');
 }
@@ -8195,7 +8977,10 @@ async function editQuote(quoteNo) {
     S.draft = {
       ...newDraft(), quote_no: quote.quote_no, base_revision: Number(quote.revision), client_id: quote.client_id || uuid(),
       customer: { name: doc.customer.name || '', phone: doc.customer.phone || '', address: doc.customer.address || '' },
-      notes: doc.notes || '', lines: JSON.parse(JSON.stringify(doc.lines)), gst_bp: doc.gst_bp || gstBp(), status: 'saved', dirty: false,
+      notes: doc.notes || '', lines: JSON.parse(JSON.stringify(doc.lines)),
+      // A quotation saved before the GST choice existed carries no mode, and
+      // is reopened priced exactly as it was then.
+      gst_bp: gstOf(doc).bp, gst_mode: gstOf(doc).mode, status: 'saved', dirty: false,
     };
     recalcDraft();
     saveDraftLocal();
@@ -9061,6 +9846,7 @@ function leaderCols(showDp) {
     { key: 'boxes', label: 'Boxes', num: true, cls: 'hide-sm' },
     { key: 'sqft', label: 'Sq.ft', num: true, cls: 'hide-sm', fmt: (s) => compact(s.sqft / 1000), csv: (s) => (s.sqft / 1000).toFixed(1) },
     { key: 'varmora', label: 'Varmora %', num: true, cls: 'hide-sm', sort: (s) => (s.value ? s.varmora / s.value : 0), fmt: (s) => (s.value ? Math.round((s.varmora / s.value) * 100) + '%' : '—'), csv: (s) => (s.value ? Math.round((s.varmora / s.value) * 100) : '') },
+    { key: 'kohler', label: 'Kohler', num: true, cls: 'hide-sm', fmt: (s) => (s.kohler ? inrShort(s.kohler) : '—'), csv: (s) => (s.kohler / 100).toFixed(2) },
     { key: 'rateQuotes', label: 'Rate-edited quotes', num: true, fmt: (s) => h`${s.rateQuotes}${s.quotes ? h` <span class="sub">${s.ratePct}%</span>` : ''}`, csv: (s) => s.rateQuotes },
     { key: 'rateEdits', label: 'Rate edits', num: true },
     { key: 'discountPct', label: 'Discount %', num: true, cls: 'hide-sm', fmt: (s) => s.discountPct + '%' },
@@ -9138,7 +9924,9 @@ function renderTeam(el, stats, r) {
     tipRows: (d) => [{ value: inr(d.value, { dec: 0 }), label: 'quoted', color: 'var(--series-1)' }, { value: String(d.n), label: 'quotations' }],
   });
   vizStack100($('#an-mix'), {
-    rows: top.map((s) => ({ label: s.name, parts: [s.varmora, s.icon] })), keys: [{ name: 'VARMORA', color: 'var(--series-1)' }, { name: 'ICON', color: 'var(--series-2)' }],
+    rows: top.map((s) => ({ label: s.name, parts: [s.varmora, s.icon, s.jaquar, s.kohler] })),
+    keys: [{ name: 'VARMORA', color: 'var(--series-1)' }, { name: 'ICON', color: 'var(--series-2)' },
+      { name: 'JAQUAR', color: 'var(--series-3)' }, { name: 'KOHLER', color: 'var(--series-4)' }],
     format: (v) => inrShort(v), labelHead: 'Staff', empty: 'No quotations in this period.',
   });
   vizLeaderboard($('#an-disc'), {
@@ -9171,7 +9959,7 @@ function pickStaff(id) { if (!isAdmin()) return; PAGE_STATE.analytics.staff = id
 
 function renderProfile(el, id, stats, r) {
   const showDp = canSeeDp();
-  const s = stats.find((x) => x.id === id) || staffStats(r).find((x) => x.id === id) || { id, name: userName(id), quotes: 0, value: 0, avg: 0, rateQuotes: 0, rateEdits: 0, ratePct: 0, discount: 0, discountPct: 0, rateImpact: 0, varmora: 0, icon: 0, boxes: 0, sqft: 0, aspects: {}, hours: new Array(24).fill(0), marginPct: null, edits: 0, flags: 0, activeDays: 0, billed: 0, belowDp: 0 };
+  const s = stats.find((x) => x.id === id) || staffStats(r).find((x) => x.id === id) || { id, name: userName(id), quotes: 0, value: 0, avg: 0, rateQuotes: 0, rateEdits: 0, ratePct: 0, discount: 0, discountPct: 0, rateImpact: 0, varmora: 0, icon: 0, jaquar: 0, kohler: 0, boxes: 0, sqft: 0, aspects: {}, hours: new Array(24).fill(0), marginPct: null, edits: 0, flags: 0, activeDays: 0, billed: 0, belowDp: 0 };
   const quoting = stats.filter((x) => x.quotes);
   const rank = [...quoting].sort((a, b) => b.value - a.value).findIndex((x) => x.id === id) + 1;
   const teamAvgQuote = sum(quoting, (x) => x.value) / Math.max(1, sum(quoting, (x) => x.quotes));
@@ -9211,7 +9999,8 @@ function renderProfile(el, id, stats, r) {
     <div class="grid g-main mt-16">
       <div class="card"><div class="card-h"><h3>${icon('chart')} Quoted value per day</h3><span class="sub">${s.name.split(' ')[0]} vs team average</span><div class="tools">${tableToggle('pf-trend')}</div></div><div class="card-b"><div class="viz" id="pf-trend"></div></div></div>
       <div class="card"><div class="card-h"><h3>${icon('layers')} Brand split</h3></div><div class="card-b">
-        ${segbarHtml([{ name: 'VARMORA', value: s.varmora, color: 'var(--series-1)' }, { name: 'ICON', value: s.icon, color: 'var(--series-2)' }], (v) => inrShort(v))}
+        ${segbarHtml([{ name: 'VARMORA', value: s.varmora, color: 'var(--series-1)' }, { name: 'ICON', value: s.icon, color: 'var(--series-2)' },
+          { name: 'JAQUAR', value: s.jaquar, color: 'var(--series-3)' }, { name: 'KOHLER', value: s.kohler, color: 'var(--series-4)' }], (v) => inrShort(v))}
         <div class="section-title">What they edit</div><div class="viz" id="pf-aspects"></div></div></div>
     </div>
     <div class="grid g-2 mt-16">
@@ -9264,11 +10053,21 @@ function applySkin(id) {
   const skin = SKIN_LIST.some((x) => x.id === id) ? id : 'teal';
   const root = document.documentElement;
   root.dataset.skin = skin;
-  // The charts read data-theme to pick the ink on heat cells, so keep it in step
-  // with a skin that fixes its own scheme; teal falls back to the saved choice.
+  // The charts read data-theme to pick the ink on heat cells, so keep it in
+  // step with the skin.
+  //
+  // A skin's own scheme used to win outright, and since Daylight is the only
+  // skin left and declares itself light, every boot wrote light over whatever
+  // the person had chosen. The moon button in the top bar still worked — the
+  // app went dark, and came back light the next time it was opened. A setting
+  // that quietly undoes itself is worse than no setting, so an explicit choice
+  // now wins and the skin's scheme is what you get when there is no choice to
+  // honour.
+  const t = prefGet('theme', null);
   const fixed = SKIN_SCHEME[skin];
-  if (fixed) root.dataset.theme = fixed;
-  else { const t = prefGet('theme', null); if (t === 'dark' || t === 'light') root.dataset.theme = t; else delete root.dataset.theme; }
+  if (t === 'dark' || t === 'light') root.dataset.theme = t;
+  else if (fixed) root.dataset.theme = fixed;
+  else delete root.dataset.theme;
   return skin;
 }
 /* Runs while the bundle is still being evaluated — before boot() and before the
@@ -9425,6 +10224,7 @@ PAGES.sync = {
     const stateText = { live: 'Live — in step with the Sheet', syncing: 'Syncing…', offline: 'Offline', pending: 'Changes waiting to be sent', error: 'Problem talking to the Sheet', idle: 'Starting' }[st.state] || st.state;
     const url = S.cfg.apiUrl || '';
     setHtml(el, h`
+      ${gsBehindBanner()}
       <div class="grid g-2">
         <div class="card"><div class="card-h"><h3>${icon('sync')} Auto-sync</h3><span class="sync-pill ${st.state}" style="margin-left:auto"><span class="led"></span>${stateText}</span></div>
           <div class="card-b">
@@ -9448,9 +10248,29 @@ PAGES.sync = {
       <div class="card mt-16"><div class="card-h"><h3>${icon('table')} Data on this device</h3><span class="sub">copied from the Sheet</span></div>
         <div class="table-wrap"><table class="t"><thead><tr><th>Tab</th><th class="num">Rows here</th><th class="num">Revision</th><th>Kept from</th></tr></thead><tbody>
           ${counts.map(([k, n]) => h`<tr><td>${k}</td><td class="num">${numText(n)}</td><td class="num">${S.revs[k] || 0}</td><td class="small muted">${S.windowFrom[k] ? niceDate(S.windowFrom[k]) : 'everything'}</td></tr>`)}</tbody></table></div>
-        <div class="card-f small muted">Price list source: ${S.catalogueFrom === 'sheet' ? 'Google Sheet' : S.catalogueFrom === 'seed' ? 'built-in list (not yet synced)' : 'none'} · App ${APP_VERSION} · Clock offset ${Math.round(serverOffset / 1000)}s</div></div>`);
+        <div class="card-f small muted">Price list source: ${S.catalogueFrom === 'sheet' ? 'Google Sheet' : S.catalogueFrom === 'seed' ? 'built-in list (not yet synced)' : 'none'} · App ${APP_VERSION} · Sheet script ${S.gsv ? `v${S.gsv}` : 'older than v4'} · Clock offset ${Math.round(serverOffset / 1000)}s</div></div>`);
   },
 };
+
+/* The app on the phone updates itself from GitHub Pages; the script inside the
+   Google Sheet is pasted in by hand. Between the two there is a window where
+   the phones are ahead, and the parts that need the newer script simply will
+   not work. Rather than let that look like a fault, it is said here, with what
+   is missing and what to do — and only to the admin, who is the one who can. */
+function gsBehindBanner() {
+  if (!isAdmin() || (S.gsv >= NEEDS_GS)) return '';
+  return h`<div class="banner warn" style="margin-bottom:16px">${icon('alert')}<div class="grow">
+    <b>The Google Sheet is running an older script.</b>
+    The app on this device is version ${APP_VERSION}, which needs Apps Script version ${NEEDS_GS};
+    the Sheet reports ${S.gsv ? `version ${S.gsv}` : 'a version older than that'}. Until it is updated,
+    approval PINs for deletions, deleting a warehouse item, remembering the GST choice on a
+    saved quotation, and counting Jaquar and Kohler separately will not work.
+    Everything else is unaffected.
+    <div class="small mt-8">Open the Sheet → <b>Extensions → Apps Script</b>, paste the
+      <b>Code.gs</b> that came with this version over what is there, save, then
+      <b>Deploy → Manage deployments</b>, edit the existing deployment and choose
+      <b>New version</b>. The web app link does not change, so no phone needs touching.</div></div></div>`;
+}
 ACT['sync-now'] = () => { syncNow(); toast('Syncing…'); };
 ACT['sync-reset'] = async () => {
   if (S.outbox.length && !(await confirmBox('Unsent changes', 'Changes waiting to be sent are kept. Re-download everything else?', { ok: 'Re-download' }))) return;
@@ -9552,7 +10372,7 @@ function giveawayOf(doc) {
    before anyone scans a figure. It is written from the customer-facing
    totals only, so it is safe on both copies — the trade numbers live in the
    internal box further down and never reach here. */
-function quoteReadLine(q, doc, t, gst, rooms, validTo) {
+function quoteReadLine(q, doc, t, gst, rooms, validTo, mode) {
   const n = doc.lines.length;
   const brands = [...new Set(doc.lines.map((l) => l.p.brand))].sort();
   const bits = [];
@@ -9560,7 +10380,9 @@ function quoteReadLine(q, doc, t, gst, rooms, validTo) {
   if (t.sqft) bits.push(`${sqftText(t.sqft)} sq.ft in ${plural(t.boxes, 'box', 'boxes')}`);
   if (t.qty) bits.push(`${plural(t.qty, 'piece', 'pieces')} of sanitaryware and fittings`);
   let out = `This quotation covers ${bits.join(' — ')}.`;
-  out += ` It comes to ${inr(t.grand)} including GST at ${gst / 100}% (${inr(t.taxable)} before tax).`;
+  out += !t.gst
+    ? ` It comes to ${inr(t.grand)}${mode ? ', with no GST applied' : ''}.`
+    : ` It comes to ${inr(t.grand)} including GST at ${gst / 100}% (${inr(t.taxable)} before tax).`;
   if (t.discount > 0) out += ` A discount of ${inr(t.discount)} is already applied.`;
   const days = setNum('quote_validity_days');
   out += ` Rates hold for ${plural(days, 'day', 'days')}, to ${niceDate(validTo)}.`;
@@ -9589,7 +10411,8 @@ function quotePrintHtml(q, doc, mode) {
   const internal = m === 'company';
   const s = S.settings;
   const t = doc.totals;
-  const gst = doc.gst_bp || gstBp();
+  const gstChoice = gstOf(doc);
+  const gst = gstChoice.bp;
   const edited = doc.lines.filter(isRateEdit);
   const brands = [...new Set(doc.lines.map((l) => l.p.brand))].sort();
   const preparedBy = q.staff_name || userName(q.staff_id);
@@ -9620,7 +10443,7 @@ function quotePrintHtml(q, doc, mode) {
 
     <section class="qread">
       <h2>THE QUOTATION, IN SHORT</h2>
-      <p>${quoteReadLine(q, doc, t, gst, rooms, validTo)}</p>
+      <p>${quoteReadLine(q, doc, t, gst, rooms, validTo, gstChoice.mode)}</p>
     </section>
 
     <div class="qkpis">
@@ -9631,8 +10454,9 @@ function quotePrintHtml(q, doc, mode) {
       ${hasTiles
         ? kpi('Boxes', numText(t.boxes), hasPieces ? `+ ${plural(t.qty || 0, 'piece', 'pieces')}` : 'to be ordered')
         : kpi('Fittings', numText(doc.lines.length), 'lines of sanitaryware')}
-      ${kpi('Taxable', inr(t.taxable, { dec: 0 }), 'before GST')}
-      ${kpi('GST', inr(t.gst, { dec: 0 }), `at ${gst / 100}%`)}
+      ${t.gst ? h`${kpi('Taxable', inr(t.taxable, { dec: 0 }), 'before GST')}
+      ${kpi('GST', inr(t.gst, { dec: 0 }), `at ${gst / 100}%`)}` : h`${kpi('Lines', numText(doc.lines.length), 'on this quotation')}
+      ${kpi('Discount', inr(t.discount || 0, { dec: 0 }), t.discount ? 'already applied' : 'none')}`}
       ${kpi('Grand total', inr(t.grand, { dec: 0 }), `valid to ${niceDate(validTo)}`, true)}
     </div>
 
@@ -9654,7 +10478,7 @@ function quotePrintHtml(q, doc, mode) {
         return h`<tr class="${mark ? 'ed' : ''}"><td>${i + 1}</td>
           <td><b>${l.room}</b> — ${l.p.design} ${mark ? h`<span class="edtag">★ RATE EDITED</span>` : ''}<br>
             ${isPiece(l.p)
-              ? h`<span style="color:#555">${l.p.brand}${l.p.series ? ` ${l.p.series}` : ''}${l.p.size ? ` · ${l.p.size}` : ''} · code ${l.p.id}</span>`
+              ? h`<span style="color:#555">${l.p.brand}${l.p.series ? ` ${l.p.series}` : ''}${l.p.size ? ` · ${l.p.size}` : ''} · code ${l.p.id}${internal && l.p.rate_label ? ` · on ${l.p.rate_label}` : ''}</span>`
               : h`<span style="color:#555">${l.p.brand} ${l.p.series} · ${l.p.size} mm${l.p.pcs ? ` · ${l.p.pcs} pc/box` : ''} · ${sqftText(l.p.sqft)} sq.ft/box${l.wbp ? ` · incl. ${pctText(l.wbp)} wastage` : ''}</span>`}</td>
           ${hasTiles ? h`<td class="n">${isPiece(l.p) ? '—' : sqftText(c.area)}</td>` : ''}
           <td class="n">${c.boxes}${isPiece(l.p)
@@ -9673,8 +10497,8 @@ function quotePrintHtml(q, doc, mode) {
       })}</div>` : ''}
     </section>
     <div class="sum">
-      <div><span>Taxable value</span><span>${inr(t.taxable)}</span></div>
-      <div><span>GST @ ${gst / 100}%</span><span>${inr(t.gst)}</span></div>
+      ${t.gst ? h`<div><span>Taxable value</span><span>${inr(t.taxable)}</span></div>
+      <div><span>GST @ ${gst / 100}%</span><span>${inr(t.gst)}</span></div>` : ''}
       <div class="g"><span>Grand total</span><span>${inr(t.grand)}</span></div>
     </div>
     <div class="words">${rupeesInWords(t.grand)}</div>
@@ -9688,7 +10512,7 @@ function quotePrintHtml(q, doc, mode) {
             <td class="n"><b>${pct > 0 ? '+' : ''}${pct}%</b></td><td>${l.rate.reason}${l.rate.note ? ' — ' + l.rate.note : ''}</td><td>${l.rate.by_name || userName(l.rate.by)} (${l.rate.by})</td><td>${l.rate.at ? istStamp(Date.parse(l.rate.at)) : ''}</td></tr>`;
         })}</tbody></table></div>` : ''}
     <div class="ft">
-      <div><b>GST:</b> ${gstNote(brands, gst, doc.lines)}</div>
+      <div><b>GST:</b> ${gstNote(brands, gst, doc.lines, gstChoice.mode)}</div>
       ${doc.notes ? h`<div><b>Notes:</b> ${doc.notes}</div>` : ''}
       <div>Quotation valid ${setNum('quote_validity_days')} days from the date above. ${s.quote_terms}</div>
     </div>
@@ -10875,6 +11699,7 @@ function deleteReqFor(entity, id) { return delReqMap().get(`${entity}|${id}`) ||
 function visitDeleteBadge(v) {
   const r = deleteReqFor('Visits', v.visit_id);
   if (!r || r.status === 'approved') return '';
+  if (r.status === 'pin_sent') return h` <span class="badge warn">${icon('shield')}PIN sent</span>`;
   return r.status === 'open'
     ? h` <span class="badge warn">${icon('trash')}Deletion asked</span>`
     : h` <span class="badge">${icon('x')}Deletion refused</span>`;
@@ -10884,7 +11709,17 @@ function deleteReqBanner(r) {
   if (r.status === 'open') {
     return h`<div class="banner warn vl-dr"><div>${icon('clock')}</div><div class="grow">
       <b>Waiting on the main admin.</b> ${r.raised_by_name || 'The desk'} asked for this guest to be deleted on ${niceDate(String(r.timestamp).slice(0, 10))}.
-      <div class="small">Reason given — ${r.reason}</div></div></div>`;
+      <div class="small">Reason given — ${r.reason}</div>
+      <div class="small">${String(r.raised_by) === String(S.me.staff_id)
+        ? 'Ask the main admin for the approval PIN — it appears on your Delete requests page.'
+        : 'The admin sends the approval PIN to whoever asked.'}</div></div></div>`;
+  }
+  if (r.status === 'pin_sent') {
+    return h`<div class="banner warn vl-dr"><div>${icon('shield')}</div><div class="grow">
+      <b>Approved — the PIN has been sent.</b> ${r.decided_by_name || 'The admin'} released the approval PIN to ${r.raised_by_name || 'the desk'}.
+      <div class="small">${String(r.raised_by) === String(S.me.staff_id)
+        ? 'Open Delete requests, type the PIN and this record goes.'
+        : 'It is removed once they type it back.'}</div></div></div>`;
   }
   if (r.status === 'rejected') {
     return h`<div class="banner vl-dr"><div>${icon('x')}</div><div class="grow">
@@ -10994,7 +11829,10 @@ function askDeleteVisit(v, after) {
       m.close();
       if (after) after();
       renderPage();
-      toast(res && res.duplicate ? 'That request is already with the admin.' : `Sent to the admin — ${v.name} (${v.code}).`, res && res.duplicate ? 'warn' : 'good');
+      toast(res && res.duplicate
+        ? 'That request is already with the admin.'
+        : `Sent to the admin — ${v.name} (${v.code}). Ask them for the approval PIN; it appears on your Delete requests page.`,
+      res && res.duplicate ? 'warn' : 'good', 7000);
     } catch (err) { busy(e.currentTarget, false); toast(errMsg(err), 'bad'); }
   };
 }
@@ -12194,40 +13032,49 @@ async function printDeskPdf(visits, opts = {}) {
    Delete approvals.
 
    Reception can ask for a guest record to go; it cannot take one
-   away. This is where the main admin decides. Approving is final —
-   the row leaves the Google Sheet and there is no undo — so the
-   confirmation says that in those words, and the reason the desk
-   gave is shown beside the record it refers to.
+   away. Approving is final — the row leaves the Google Sheet and
+   there is no undo — so the decision is the main admin's.
 
-   Everyone else, including the reception admin, gets a plain line
-   saying whose decision this is.
+   How it runs now. The desk asks and is told, in its own account,
+   to ask the admin for the approval PIN. The admin opens the
+   request, reads the reason, and presses Send the PIN: six digits
+   are written on the request itself, and the only two people who
+   ever receive them are the admin who released them and the person
+   who asked — the column is blanked on its way to anybody else. The
+   desk then sees the PIN, types it back, confirms, and the record
+   goes. The admin can still delete it outright, as before.
+
+   So the admin decides and the desk carries it out. Typing the PIN
+   is the last deliberate act before a record that cannot be brought
+   back: a thumb on a button is not enough.
    ================================================================== */
 
 const DQ_ENTITY = { Visits: 'Guest visit', Attendance: 'Attendance row' };
+/** A request nobody has finished with yet — asked for, or waiting on its PIN. */
+const DQ_LIVE = { open: 1, pin_sent: 1 };
 
 function dqRequests() {
   return [...S.t.DeleteRequests.values()]
     .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
 }
+function dqLive(r) { return !!DQ_LIVE[r.status]; }
 function dqWhen(r) {
   const d = String(r.date || '').slice(0, 10);
   return `${d ? niceDate(d) : '—'}${r.time ? ` at ${String(r.time).slice(0, 5)}` : ''}`;
+}
+/** 418203 → 418 203, which is how a number is read out and typed back. */
+function dqPinText(pin) {
+  const d = String(pin || '').replace(/\D/g, '');
+  return d.length === 6 ? `${d.slice(0, 3)} ${d.slice(3)}` : d;
 }
 
 PAGES.deskdeletes = {
   render(el) {
     const all = dqRequests();
-    const open = all.filter((r) => r.status === 'open');
-    const decided = all.filter((r) => r.status !== 'open');
+    const open = all.filter(dqLive);
+    const decided = all.filter((r) => !dqLive(r));
 
-    if (!isAdmin()) {
-      setHtml(el, h`<div class="card"><div class="card-b">
-        <div class="empty">${icon('lock')}<b>Only the main admin can decide these</b>
-          ${open.length ? `${ffOne(open.length, 'request is', 'requests are')} waiting. Ask the main admin to open this page — a guest record is removed for good, so nobody else may agree to it.`
-            : 'Nothing is waiting. When the desk asks for a guest record to be removed, the main admin decides it here.'}</div>
-      </div></div>`);
-      return;
-    }
+    if (!isAdmin()) { setHtml(el, dqDeskView(all)); return; }
 
     setHtml(el, h`
       <div class="kpis" style="margin-bottom:16px">
@@ -12252,20 +13099,32 @@ PAGES.deskdeletes = {
   },
 };
 
+/* ---------- The admin's side ---------- */
 function dqOpenCard(r) {
+  const sent = r.status === 'pin_sent';
   return h`<div class="dq-card">
     <div class="dq-top"><b>${r.label || r.entity_id}</b>
       <span class="badge">${DQ_ENTITY[r.entity] || r.entity}</span>
+      ${sent ? h`<span class="badge warn">${icon('shield')}PIN sent</span>` : ''}
       <span class="grow"></span><span class="dq-id">${r.req_id}</span></div>
     <div class="small muted">Asked for by ${r.raised_by_name || r.raised_by} · ${dqWhen(r)}</div>
     <div class="dq-why">“${r.reason || 'No reason given.'}”</div>
+    ${sent && r.approval_pin ? h`<div class="dq-pin">
+      <div class="dq-pin-l">Approval PIN</div>
+      <div class="dq-pin-v">${dqPinText(r.approval_pin)}</div>
+      <div class="dq-pin-n">${r.raised_by_name || 'The desk'} can see this on their own screen now. They type it back to finish the deletion.
+        It stops working half an hour after you sent it.</div>
+    </div>` : ''}
     <label class="field"><span>Your note <span class="hint">optional — kept with the decision</span></span>
       <input class="input dq-note" id="dq-note-${r.req_id}" placeholder="e.g. Duplicate of the same guest, agreed on call"></label>
     <div class="dq-acts">
-      <button class="btn danger" data-act="dq-approve" data-id="${r.req_id}">${icon('trash')} Approve &amp; delete</button>
+      <button class="btn primary" data-act="dq-pin" data-id="${r.req_id}">${icon('shield')} ${sent ? 'Send the PIN again' : 'Send the PIN'}</button>
+      <button class="btn danger" data-act="dq-approve" data-id="${r.req_id}">${icon('trash')} Delete it myself</button>
       <button class="btn" data-act="dq-reject" data-id="${r.req_id}">${icon('x')} Reject — keep it</button>
     </div>
-    <p class="dq-warn">Approving removes ${r.label ? h`${r.label}` : 'this record'} from the Google Sheet for good. It cannot be brought back.</p>
+    <p class="dq-warn">Sending the PIN is your approval: ${r.raised_by_name || 'the desk'} can then delete
+      ${r.label ? h`${r.label}` : 'this record'} themselves. Deleting it yourself does the same thing without
+      waiting for them. Either way the row leaves the Google Sheet for good and cannot be brought back.</p>
   </div>`;
 }
 
@@ -12282,6 +13141,62 @@ function dqDoneCard(r) {
   </div>`;
 }
 
+/* ---------- The desk's side ---------- */
+function dqDeskView(all) {
+  const mine = all.filter((r) => String(r.raised_by) === String(S.me.staff_id));
+  const live = mine.filter(dqLive);
+  const done = mine.filter((r) => !dqLive(r));
+  const others = all.filter((r) => String(r.raised_by) !== String(S.me.staff_id) && dqLive(r));
+
+  if (!mine.length) {
+    return h`<div class="card"><div class="card-b">
+      <div class="empty">${icon('shield')}<b>You have not asked for anything to be removed</b>
+        ${others.length
+          ? `${ffOne(others.length, 'request is', 'requests are')} with the main admin from the rest of the desk. A guest record is removed for good, so the admin decides, and the person who asked finishes it with the PIN the admin sends them.`
+          : 'When you ask for a guest record to go, it appears here. The main admin sends you an approval PIN; you type it back and the record is removed.'}</div>
+    </div></div>`;
+  }
+
+  return h`
+    <div class="card">
+      <div class="card-h"><h3>${icon('shield')} Your requests</h3><span class="sub">the admin approves, you finish it</span>
+        <span class="grow"></span><span class="badge ${live.length ? 'warn' : ''}">${numText(live.length)} open</span></div>
+      ${live.length ? h`<div class="dq-list">${live.map(dqMineCard)}</div>`
+        : h`<div class="empty">${icon('check')}<b>Nothing of yours is waiting</b>Everything you asked for has been decided.</div>`}
+    </div>
+    ${done.length ? h`<div class="card mt-16">
+      <div class="card-h"><h3>${icon('history')} Already decided</h3><span class="grow"></span><span class="badge">${numText(done.length)}</span></div>
+      <div class="dq-list">${done.map(dqDoneCard)}</div>
+    </div>` : ''}`;
+}
+
+function dqMineCard(r) {
+  const sent = r.status === 'pin_sent' && r.approval_pin;
+  return h`<div class="dq-card ${sent ? 'ready' : ''}">
+    <div class="dq-top"><b>${r.label || r.entity_id}</b>
+      <span class="badge">${DQ_ENTITY[r.entity] || r.entity}</span>
+      <span class="grow"></span><span class="dq-id">${r.req_id}</span></div>
+    <div class="small muted">You asked ${dqWhen(r)}</div>
+    <div class="dq-why">“${r.reason || 'No reason given.'}”</div>
+    ${sent ? h`<div class="dq-pin">
+        <div class="dq-pin-l">Your approval PIN</div>
+        <div class="dq-pin-v">${dqPinText(r.approval_pin)}</div>
+        <div class="dq-pin-n">${r.decided_by_name || 'The admin'} has approved this. Type the PIN below to remove the record —
+          that is the last step, and it cannot be undone.</div>
+      </div>
+      <div class="dq-enter">
+        <label class="field"><span>Type the PIN to confirm</span>
+          <input class="input tnum big" id="dq-pin-${r.req_id}" inputmode="numeric" maxlength="7" autocomplete="off" placeholder="● ● ●  ● ● ●"></label>
+        <button class="btn danger" data-act="dq-finish" data-id="${r.req_id}">${icon('trash')} Delete it now</button>
+      </div>`
+      : h`<div class="banner warn" style="margin:10px 0 0">${icon('clock')}<div class="grow">
+          <b>Ask the main admin for the approval PIN.</b>
+          They open this request, press <b>Send the PIN</b>, and six digits appear here for you to type back.
+          Nothing is removed until you do.</div></div>`}
+  </div>`;
+}
+
+/* ---------- Acting on one ---------- */
 function dqNote(id) {
   const el = $(`#dq-note-${id}`);
   return el ? el.value.trim() : '';
@@ -12292,6 +13207,29 @@ function dqForget(entity, id) {
   const map = S.t[entity];
   if (map && map.delete(id)) emit('data', new Set([entity]));
 }
+/** An older Apps Script has never heard of these actions. Say so in a way the
+ *  admin can act on, instead of showing them "Unknown action". */
+function dqOldScript(e) {
+  return /unknown action/i.test(errMsg(e))
+    ? 'The Google Sheet is still running the previous script, which does not know about approval PINs. Ask the admin to paste the new Code.gs into Apps Script and deploy it — the web app link does not change.'
+    : errMsg(e);
+}
+
+ACT['dq-pin'] = async (el) => {
+  const id = el.dataset.id;
+  const r = S.t.DeleteRequests.get(id);
+  if (!r) { toast('That request is no longer here.', 'bad'); return; }
+  busy(el, true, 'Sending…');
+  try {
+    const res = await write('sendDeletePin', { req_id: id });
+    if (res && res.request) applyRecord('DeleteRequests', res.request);
+    toast(`PIN sent to ${r.raised_by_name || 'the desk'}. They can delete it once they type it back.`, 'good', 6000);
+    renderPage();
+  } catch (e) {
+    busy(el, false);
+    toast(dqOldScript(e), 'bad', 10000);
+  }
+};
 
 async function dqDecide(el, approve) {
   const id = el.dataset.id;
@@ -12316,13 +13254,40 @@ async function dqDecide(el, approve) {
 ACT['dq-approve'] = (el) => dqDecide(el, true);
 ACT['dq-reject'] = (el) => dqDecide(el, false);
 
+/** The desk finishing what the admin approved. */
+ACT['dq-finish'] = async (el) => {
+  const id = el.dataset.id;
+  const r = S.t.DeleteRequests.get(id);
+  if (!r) { toast('That request is no longer here.', 'bad'); return; }
+  const box = $(`#dq-pin-${id}`);
+  const pin = String((box && box.value) || '').replace(/\D/g, '');
+  if (pin.length !== 6) {
+    toast('Type the six digits of the PIN above.', 'bad');
+    if (box) box.focus();
+    return;
+  }
+  if (!await confirmBox('Delete this record for good?',
+    `“${r.label || r.entity_id}” will be removed from the Google Sheet permanently. There is no undo, and no copy is kept anywhere else.`,
+    { ok: 'Yes, delete it', danger: true })) return;
+  busy(el, true, 'Deleting…');
+  try {
+    const res = await write('decideDelete', { req_id: id, approve: true, pin });
+    if (res && res.request) applyRecord('DeleteRequests', res.request);
+    if (res && res.deleted) dqForget(r.entity, r.entity_id);
+    toast(`${r.label || 'The record'} has been deleted.`, 'good');
+    renderPage();
+  } catch (e) {
+    busy(el, false);
+    toast(dqOldScript(e), 'bad', 9000);
+  }
+};
 /* ---- 76-sanitary.js ---- */
 /* ==================================================================
    Jaquar and Kohler.
 
    These are manufacturer price lists, not stock we maintain, so they ship
    with the app as two catalogue files rather than living in the Products
-   tab: 7,105 Jaquar items and 13,461 Kohler ones. They load only when
+   tab: 15,228 Jaquar items and 14,336 Kohler ones. They load only when
    someone opens the section, because together they are a few megabytes
    and the sales floor should not pay for that on every boot.
 
@@ -12334,8 +13299,81 @@ const JK_BRANDS = [
   { id: 'J', brand: 'JAQUAR', title: 'Jaquar', file: './jk-jaquar.js',
     blurb: 'Bath fittings, showers, sanitaryware and wellness.' },
   { id: 'K', brand: 'KOHLER', title: 'Kohler', file: './jk-kohler.js',
-    blurb: 'Sanitaryware, faucets, kitchen sinks and spares.' },
+    blurb: 'Sanitaryware, faucets, kitchen sinks and spares. CLP, HVR and MRP.' },
 ];
+
+/* ---------- What a piece may be priced on ----------
+
+   A manufacturer's price list is not one price. Jaquar publishes three — the
+   dealer price, the net retail price and the printed maximum — and the
+   showroom works from a different one depending on who is in front of it.
+   Kohler publishes two. A line therefore records which of them it was priced
+   on, and the floor beneath it is the one that belongs to that choice:
+
+     Jaquar  SDP   the dealer price, offered at +2 / 5 / 6 / 7 / 10%
+                   floor: SDP itself
+             NRP   net retail, offered as it is and less 5%
+                   floor: NRP less 5% — anything lower needs approval
+             MRP   the printed price, as it is
+                   floor: the dealer price, so a discount is never a loss
+     Kohler  CLP   the company list price
+             HVR   five points more off the printed price than CLP, and
+                   only on the SKUs Kohler puts on that scheme
+             MRP   the printed price
+                   floor: HVR where the SKU has one, CLP where it does
+                   not — below it needs the admin
+
+   Kohler's HVR is not a separate published figure to look up item by item:
+   it is CLP less five per cent of MRP, which is why the showroom says "an
+   extra 5% on CLP". A SKU at 30% off on CLP is at 35% off on HVR. That was
+   checked against all 11,788 SKUs on the November 2026 HVR list and holds
+   exactly, to the paisa; the remaining 2,439 are not on the scheme and are
+   not offered HVR at all.
+
+   The floor is the same line the rest of the app already guards as "below
+   DP": a quotation that crosses it cannot be saved until an admin or
+   co-admin approves it on the device, and the approval is logged.
+
+   `bp` is the multiplier in basis points, so 10200 is plus two per cent.
+   Every item keeps its three (or two) list prices on the line, so a saved
+   quotation can be re-priced on another basis months later without the
+   catalogue file being loaded at all. */
+const JK_RATES = {
+  JAQUAR: [
+    { id: 'SDP', src: 'sdp', bp: 10000, label: 'SDP', group: 'SDP' },
+    { id: 'SDP2', src: 'sdp', bp: 10200, label: 'SDP + 2%', group: 'SDP' },
+    { id: 'SDP5', src: 'sdp', bp: 10500, label: 'SDP + 5%', group: 'SDP' },
+    { id: 'SDP6', src: 'sdp', bp: 10600, label: 'SDP + 6%', group: 'SDP' },
+    { id: 'SDP7', src: 'sdp', bp: 10700, label: 'SDP + 7%', group: 'SDP' },
+    { id: 'SDP10', src: 'sdp', bp: 11000, label: 'SDP + 10%', group: 'SDP' },
+    { id: 'NRP', src: 'nrp', bp: 10000, label: 'NRP', group: 'NRP' },
+    { id: 'NRP5', src: 'nrp', bp: 9500, label: 'NRP − 5%', group: 'NRP' },
+    { id: 'MRP', src: 'mrp', bp: 10000, label: 'MRP', group: 'MRP' },
+  ],
+  KOHLER: [
+    { id: 'CLP', src: 'clp', bp: 10000, label: 'CLP', group: 'CLP' },
+    { id: 'HVR', src: 'hvr', bp: 10000, label: 'HVR', group: 'HVR' },
+    { id: 'MRP', src: 'mrp', bp: 10000, label: 'MRP', group: 'MRP' },
+  ],
+};
+/** What the quotation may not go under, once a basis is chosen. */
+const JK_FLOOR = {
+  sdp: 'the dealer price',
+  nrp: 'NRP less 5%',
+  hvr: 'HVR',
+  clp: 'CLP',
+};
+function jkRateList(brand) { return JK_RATES[brand] || JK_RATES.KOHLER; }
+function jkRateDefault(brand) { return jkRateList(brand).find((r) => r.id === 'MRP') || jkRateList(brand)[0]; }
+function jkRateOf(brand, id) {
+  return jkRateList(brand).find((r) => r.id === id) || jkRateDefault(brand);
+}
+/** Rupees from the price list → paise, the only unit money is held in. */
+function jkPaise(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(n * 100) : 0;
+}
+
 const JK_IMG_CHUNK = 142;          // images per chunk file, set when they were built
 const JK_LOADED = {};
 const JK_IMG_WANTED = new Set();
@@ -12381,38 +13419,108 @@ function jkSetPhoto(key, uri) {
   }
 }
 
-/** One catalogue row, in the shape the quotation engine already understands. */
-function jkProduct(brandId, i) {
-  const rate = gstBp();
+/** One catalogue row, in the shape the quotation engine already understands,
+    priced on the basis asked for — MRP when none is, which is what every
+    quotation made before this used. */
+function jkProduct(brandId, i, basisId) {
+  const gst = gstBp();
   if (brandId === 'J') {
     const r = window.JK.JQ[i];
     // [code, title, group, SDP (ex-GST), NRP (incl), MRP (incl)]
-    // SDP is quoted before GST while NRP and MRP already contain it, so the
-    // dealer price is grossed up to match: the below-DP guard compares the
-    // selling price straight against dp_box, and a cost that is still ex-GST
-    // reads about 18% too low — it would stay silent on a line sold at a loss.
-    const dp = divRound(Number(r[3]) * 100 * (10000 + rate), 10000);
-    const mop = Number(r[5]) * 100;
-    return {
+    const rates = { sdp: jkPaise(r[3]), nrp: jkPaise(r[4]), mrp: jkPaise(r[5]) };
+    const b = jkRateOf('JAQUAR', basisId);
+    return jkPriced({
       id: r[0], brand: 'JAQUAR', series: (window.JK.GRP[r[2]] || ''), design: r[1],
-      size: '', pcs: 1, sqft: 0, basis: 'piece',
-      dp_box: dp, mop_box: mop, dp_sqft: null, mop_sqft: null,
-      gst_basis: 'inclusive', gst_bp: rate,
+      size: '', pcs: 1, sqft: 0, basis: 'piece', dp_sqft: null, mop_sqft: null,
+      gst_bp: gst, rates: rates,
       alias: window.JK.JALIAS[r[0]] || '', img: window.JK.JM[r[0]],
-    };
+    }, b);
   }
   const r = window.JK.KO[i];
-  // [code, title, MRP, price2, price3, category, sub-category, GST %]
-  return {
+  // [code, title, MRP, CLP, HVR, sub-category, range, GST %, flag]
+  // HVR is 0 on a SKU Kohler does not put on the scheme. It stays 0: an
+  // item with no HVR is not offered one, and its floor becomes CLP, which
+  // is the stricter of the two — never the looser.
+  // flag 1 means the code has come off the current price list; it is still
+  // quotable, at the prices the previous list gave, and the app says so.
+  const b = jkRateOf('KOHLER', basisId);
+  return jkPriced({
     id: r[0], brand: 'KOHLER',
     series: [r[5], r[6]].filter((v, n, a) => v && a.indexOf(v) === n).join(' · '),
-    design: r[1], size: '', pcs: 1, sqft: 0, basis: 'piece',
-    dp_box: Math.round(Number(r[4] || r[3] || 0) * 100), mop_box: Math.round(Number(r[2] || 0) * 100),
-    dp_sqft: null, mop_sqft: null,
-    gst_basis: 'inclusive', gst_bp: (r[7] === null || r[7] === undefined ? 18 : Number(r[7])) * 100,
+    design: r[1], size: '', pcs: 1, sqft: 0, basis: 'piece', dp_sqft: null, mop_sqft: null,
+    gst_bp: (r[7] === null || r[7] === undefined ? 18 : Number(r[7])) * 100,
+    rates: { mrp: jkPaise(r[2]), clp: jkPaise(r[3]), hvr: jkPaise(r[4]) },
+    delisted: r[8] === 1,
     alias: window.JK.ALIAS[r[0]] || '', img: window.JK.KM[r[0]],
+  }, b);
+}
+
+/** Which of a brand's rates this particular item actually has a price for.
+    Kohler publishes HVR only on the SKUs it puts on that scheme, so the
+    picker must not offer it on the rest. */
+function jkRatesFor(p) {
+  const rates = (p && p.rates) || {};
+  return jkRateList(p && p.brand).filter((r) => Number(rates[r.src] || 0) > 0);
+}
+/** How far under the printed price a figure sits, as a percentage.
+    This is the number the showroom thinks in: CLP at 30% off, HVR at 35%. */
+function jkOffMrp(rates, v) {
+  const mrp = Number((rates && rates.mrp) || 0);
+  const n = Number(v || 0);
+  if (!mrp || !n || n > mrp) return null;
+  return Math.round((1 - n / mrp) * 1000) / 10;
+}
+function jkOffText(rates, v) {
+  const off = jkOffMrp(rates, v);
+  return off === null || off === 0 ? '' : `${off}% off MRP`;
+}
+
+/** Puts the selling rate and the floor on a piece, from its list prices and
+    the basis chosen. Takes a product that already carries `rates`, so it also
+    re-prices a line read back out of a saved quotation. */
+function jkPriced(p, b) {
+  let rate = jkRateOf(p.brand, b && b.id ? b.id : b);
+  const rates = p.rates || {};
+  // Asked for a rate this item has no price for — HVR on a SKU that is not
+  // on the scheme. Fall back to the printed price, never to a cheaper one,
+  // and keep what was asked for so the screen can say why.
+  let asked = '';
+  if (!Number(rates[rate.src] || 0)) {
+    const def = jkRateDefault(p.brand);
+    const alt = Number(rates[def.src] || 0) ? def : jkRateList(p.brand).find((r) => Number(rates[r.src] || 0));
+    if (alt && alt.id !== rate.id) { asked = rate.label; rate = alt; }
+  }
+  const base = Number(rates[rate.src] || 0);
+  const mop = divRound(base * rate.bp, 10000);
+  let floor;
+  if (rate.src === 'sdp') {
+    floor = Number(rates.sdp || 0);
+  } else if (rate.src === 'nrp') {
+    floor = divRound(Number(rates.nrp || 0) * 9500, 10000);
+  } else if (p.brand === 'KOHLER') {
+    floor = Number(rates.hvr || rates.clp || 0);
+  } else {
+    // Priced off MRP, which already contains GST, while the dealer price does
+    // not. The floor is grossed up to match: the below-DP guard compares the
+    // selling price straight against it, and a cost still quoted ex-GST reads
+    // about 18% too low — it would stay silent on a line sold at a loss.
+    floor = divRound(Number(rates.sdp || 0) * (10000 + (p.gst_bp || 0)), 10000);
+  }
+  return {
+    ...p,
+    dp_box: floor || null, mop_box: mop,
+    // A rate taken off the dealer price is quoted before GST; every other
+    // figure on these two lists already contains it.
+    gst_basis: rate.src === 'sdp' ? 'exclusive' : 'inclusive',
+    rate_basis: rate.id, rate_label: rate.label,
+    rate_missing: asked,
+    floor_label: p.brand === 'KOHLER'
+      ? (Number(rates.hvr || 0) ? 'HVR' : 'CLP')
+      : (JK_FLOOR[rate.src] || 'the dealer price'),
   };
 }
+/** Re-price a line's frozen copy on another basis, keeping everything else. */
+function jkReprice(p, basisId) { return p && p.rates ? jkPriced(p, basisId) : p; }
 function jkCount(brandId) {
   if (!window.JK) return 0;
   return brandId === 'J' ? (window.JK.JQ || []).length : (window.JK.KO || []).length;
@@ -12439,7 +13547,10 @@ function jkSearch(brandId, q, limit) {
    from its sibling files, can never load them — that is said plainly rather
    than left looking like an empty result. */
 const JK_ALL = { state: 'idle', err: '', promise: null };   // idle | loading | ready | failed
-function jkLoadedBrands() { return JK_BRANDS.filter((b) => JK_LOADED[b.id]); }
+/** The brands in play: every loaded one, or the single one asked for. */
+function jkLoadedBrands(only) {
+  return JK_BRANDS.filter((b) => JK_LOADED[b.id] && (!only || b.id === only));
+}
 function jkEnsure() {
   if (JK_ALL.promise) return JK_ALL.promise;
   JK_ALL.state = 'loading';
@@ -12469,8 +13580,8 @@ function jkEnsure() {
 
 /** One search across every loaded brand, taken in turn so neither list
     crowds the other out of a short result set. */
-function jkSearchAll(q, limit) {
-  const per = jkLoadedBrands().map((b) => ({ id: b.id, ids: jkSearch(b.id, q, limit + 1) }));
+function jkSearchAll(q, limit, only) {
+  const per = jkLoadedBrands(only).map((b) => ({ id: b.id, ids: jkSearch(b.id, q, limit + 1) }));
   const rows = [];
   let found = 0;
   for (const g of per) found += g.ids.length;
@@ -12486,10 +13597,66 @@ function jkSearchAll(q, limit) {
   return { rows, more: found > rows.length };
 }
 /** How many items are searchable right now, across every loaded brand. */
-function jkTotal() { return jkLoadedBrands().reduce((a, b) => a + jkCount(b.id), 0); }
+function jkTotal(only) { return jkLoadedBrands(only).reduce((a, b) => a + jkCount(b.id), 0); }
+
+/* ---------- Choosing the basis ----------
+   One picker, used by the add dialog, the browsing table and the line editor,
+   so a rate is chosen the same way wherever the salesperson happens to be.
+   Someone whose account may not move off the catalogue price never sees it;
+   their lines are priced on MRP, exactly as they were before. */
+function jkBasisOptions(brand, chosen, p) {
+  // With an item in hand, only the rates it actually has a price for are
+  // offered, and each one carries its figure — so the five points between
+  // CLP and HVR are read off the list rather than worked out in the head.
+  const list = p ? jkRatesFor(p) : jkRateList(brand);
+  const rates = (p && p.rates) || null;
+  const groups = [...new Set(list.map((r) => r.group))];
+  const text = (r) => {
+    if (!rates) return r.label;
+    const v = divRound(Number(rates[r.src] || 0) * r.bp, 10000);
+    const off = jkOffText(rates, v);
+    return `${r.label} — ${inr(v, { dec: 0 })}${off ? ` (${off})` : ''}`;
+  };
+  return h`${groups.map((g) => h`<optgroup label="${g}">${list.filter((r) => r.group === g)
+    .map((r) => h`<option value="${r.id}" ${r.id === chosen ? raw('selected') : ''}>${text(r)}</option>`)}</optgroup>`)}`;
+}
+function jkBasisHint(brand, p) {
+  if (brand !== 'KOHLER') return 'Jaquar publishes three';
+  if (!p) return 'Kohler publishes three';
+  return Number((p.rates || {}).hvr || 0)
+    ? 'on the HVR scheme — 5% more off MRP than CLP'
+    : 'not on the HVR scheme — CLP is the floor';
+}
+function jkBasisField(brand, chosen, id, p) {
+  if (!canEditRates()) return '';
+  return h`<label class="field"><span>Rate basis <span class="hint">${jkBasisHint(brand, p)}</span></span>
+    <select class="input" id="${id}">${jkBasisOptions(brand, chosen, p)}</select></label>`;
+}
+/** The one line under the picker: what it comes to, and what it may not go
+    under. Returned as content, not as its own element, so the host can be
+    refilled in place when the basis changes. */
+/* The floor is no use to a salesperson who cannot see it. On a price-list
+   piece the figure is shown whatever the account's DP permission: these are
+   the brand's own published prices, not our cost, and someone quoting at the
+   counter has to know how far down they may go before the admin is needed.
+   It stays out of customer view, like every other internal figure. */
+function jkRateLine(p) {
+  const off = jkOffText(p.rates, p.mop_box);
+  const floorOff = jkOffText(p.rates, p.dp_box);
+  const scheme = p.brand === 'KOHLER' && Number((p.rates || {}).hvr || 0);
+  return h`<b>${inr(p.mop_box)}</b> per piece on ${p.rate_label}${off ? ` · ${off}` : ''}${
+    p.gst_basis === 'exclusive' ? ', before GST' : ', GST included'}.${
+    p.dp_box
+      ? h` <span class="dp-only">You can go down to <b>${inr(p.dp_box)}</b> (${p.floor_label}${floorOff ? `, ${floorOff}` : ''}) yourself; under that an admin has to approve it.</span>`
+      : h` Below ${p.floor_label} an admin has to approve it.`}${
+    scheme && p.rate_basis !== 'HVR' ? h` <span class="dp-only">This code is on the HVR scheme, so the extra 5% off MRP beyond CLP is yours to give.</span>` : ''}${
+    p.brand === 'KOHLER' && !scheme ? h` <span class="dp-only">It is not on the HVR scheme, so CLP is the floor.</span>` : ''}${
+    p.rate_missing ? h` <span class="warn-t">Kohler does not publish ${p.rate_missing} for this code, so it is priced on ${p.rate_label}.</span>` : ''}${
+    p.delisted ? h` <span class="warn-t">This code is not on the 2026 price list — the figures above are from the previous one. Check before committing.</span>` : ''}`;
+}
 
 /* ---------- The page ---------- */
-const JK_STATE = { brand: '', q: '', busy: false, err: '' };
+const JK_STATE = { brand: '', q: '', busy: false, err: '', basis: '' };
 
 PAGES.sanitary = {
   render(el) {
@@ -12533,8 +13700,11 @@ ACT['jk-open'] = async (el) => {
   JK_STATE.busy = false;
   renderPage();
 };
-ACT['jk-back'] = () => { JK_STATE.brand = ''; renderPage(); };
+ACT['jk-back'] = () => { JK_STATE.brand = ''; JK_STATE.basis = ''; renderPage(); };
 INP['jk-q'] = debounce((el) => { JK_STATE.q = el.value; jkPaint(); }, 180);
+/** The basis the browsing table is showing; MRP until it is changed. */
+function jkBasis(brand) { return JK_STATE.basis || jkRateDefault(brand).id; }
+CHG['jk-basis'] = (el) => { JK_STATE.basis = el.value; jkPaint(); };
 
 function jkBrowser(admin) {
   const b = JK_BRANDS.find((x) => x.id === JK_STATE.brand);
@@ -12544,7 +13714,11 @@ function jkBrowser(admin) {
       <button class="btn" data-act="jk-back">${icon('arrowR')} All brands</button></div>
     ${JK_STATE.err ? h`<div class="banner danger mt-12">${icon('alert')}<div class="grow">${JK_STATE.err}</div></div>` : ''}
     <div class="card mt-16"><div class="card-b">
-      <input class="input" data-inp="jk-q" placeholder="Search by name, code or our SSPL code…" value="${JK_STATE.q}">
+      <div class="row wrap" style="gap:8px">
+        <input class="input grow" data-inp="jk-q" placeholder="Search by name, code or our SSPL code…" value="${JK_STATE.q}">
+        ${canEditRates() ? h`<select class="input" data-chg="jk-basis" style="max-width:190px" title="Which published price the list is shown at">
+          ${jkBasisOptions(b.brand, jkBasis(b.brand))}</select>` : ''}
+      </div>
     </div></div>
     <div id="jk-list" class="mt-12"></div>
   </div>`;
@@ -12559,10 +13733,12 @@ async function jkPaint() {
     return;
   }
   const photos = jkPhotos();
+  const brandName = (JK_BRANDS.find((x) => x.id === JK_STATE.brand) || {}).brand;
+  const basis = jkBasis(brandName);
   setHtml(host, h`<div class="card"><div class="card-b" style="padding:0">
     <table class="table"><thead><tr><th style="width:56px"></th><th>Item</th><th class="n">Rate</th><th></th></tr></thead>
     <tbody>${ids.map((i) => {
-      const p = jkProduct(JK_STATE.brand, i);
+      const p = jkProduct(JK_STATE.brand, i, basis);
       const key = p.brand + ':' + p.id;
       const src = photos[key] || jkImgSrc(p.img);
       return h`<tr>
@@ -12570,9 +13746,13 @@ async function jkPaint() {
                   : h`<label class="jk-up" title="Add a photo">${icon('upload')}
                         <input type="file" accept="image/*" hidden data-chg="jk-photo" data-k="${key}"></label>`}</td>
         <td><b>${p.design}</b><div class="small muted">${p.series || p.brand}</div>
-          <div class="small muted">${p.id}${p.alias ? ` · ${p.alias}` : ''}</div></td>
-        <td class="n"><b>${inr(p.mop_box)}</b><div class="small muted">/pc${canSeeDp() && p.dp_box ? ` · DP ${inr(p.dp_box)}` : ''}</div></td>
-        <td class="n"><button class="btn sm" data-act="jk-add" data-b="${JK_STATE.brand}" data-i="${i}">Add</button></td>
+          <div class="small muted">${p.id}${p.alias ? ` · ${p.alias}` : ''}</div>
+          ${p.delisted ? h`<div class="small"><span class="warn-t">not on the 2026 list</span></div>` : ''}</td>
+        <td class="n"><b>${inr(p.mop_box)}</b><div class="small muted">${p.rate_label}/pc${
+          jkOffText(p.rates, p.mop_box) ? ` · ${jkOffText(p.rates, p.mop_box)}` : ''}</div>
+          <div class="small muted">${p.dp_box ? h`floor ${inr(p.dp_box)} (${p.floor_label})` : ''}</div>
+          ${p.rate_missing ? h`<div class="small"><span class="warn-t">no ${p.rate_missing}</span></div>` : ''}</td>
+        <td class="n"><button class="btn sm" data-act="jk-add" data-b="${JK_STATE.brand}" data-i="${i}" data-r="${basis}">Add</button></td>
       </tr>`;
     })}</tbody></table>
   </div></div>
@@ -12598,7 +13778,8 @@ CHG['jk-photo'] = (el) => {
 /** Ask where it goes and how many, then put the piece on the open quotation.
     Shared by the browsing page and the quotation builder's own search, so
     both add a line the same way. */
-function jkAddModal(p, done) {
+function jkAddModal(p0, done) {
+  let p = p0;
   const m = openModal({
     title: p.design, size: 'narrow jk-modal',
     body: h`<div class="grid g-1">
@@ -12608,23 +13789,44 @@ function jkAddModal(p, done) {
         <input class="input" id="jk-room" placeholder="Master bath, Guest toilet…" value="${JK_STATE.lastRoom || ''}"></label>
       <label class="field"><span>How many pieces?</span>
         <input class="input tnum big" id="jk-qty" inputmode="numeric" value="1"></label>
-      <div class="small muted">Rate ${inr(p.mop_box)} per piece, GST included.${canSeeDp() && p.dp_box ? h` DP ${inr(p.dp_box)}/pc.` : ''}</div>
+      ${jkBasisField(p.brand, p.rate_basis, 'jk-basis-pick', p)}
+      <div class="small muted" id="jk-rate-line">${jkRateLine(p)}</div>
     </div>`,
     foot: h`<button class="btn" data-x="cancel">Cancel</button>
            <button class="btn primary" id="jk-ok">${icon('plus')} Add to quotation</button>`,
   });
+  const pick = $('#jk-basis-pick', m.el);
+  if (pick) {
+    pick.onchange = () => {
+      p = jkReprice(p, pick.value);
+      const line = $('#jk-rate-line', m.el);
+      if (line) setHtml(line, jkRateLine(p));
+    };
+  }
   m.el.querySelector('[data-x="cancel"]').onclick = m.close;
   $('#jk-ok', m.el).onclick = () => {
     const room = String($('#jk-room', m.el).value || '').trim() || 'Sanitaryware';
     const qty = Math.max(1, Math.round(Number($('#jk-qty', m.el).value) || 1));
     addPieceLine(p, room, qty);
     m.close();
-    toast(`${p.design} added — ${plural(qty, 'piece', 'pieces')}.`, 'good');
+    toast(`${p.design} added — ${plural(qty, 'piece', 'pieces')} at ${p.rate_label}.`, 'good');
     if (done) done();
   };
   return m;
 }
-ACT['jk-add'] = (el) => jkAddModal(jkProduct(el.dataset.b, Number(el.dataset.i)));
+ACT['jk-add'] = (el) => jkAddModal(jkProduct(el.dataset.b, Number(el.dataset.i), el.dataset.r));
+
+/** What is kept on the line: the piece as priced, its list prices so it can be
+    re-priced later, and nothing that belongs only to the screen it came from. */
+function snapshotPiece(p) {
+  return {
+    id: p.id, brand: p.brand, series: p.series, design: p.design, size: p.size,
+    pcs: p.pcs, sqft: p.sqft, basis: p.basis, alias: p.alias, img: p.img,
+    dp_box: p.dp_box, mop_box: p.mop_box, dp_sqft: p.dp_sqft, mop_sqft: p.mop_sqft,
+    gst_basis: p.gst_basis, gst_bp: p.gst_bp,
+    rates: p.rates, rate_basis: p.rate_basis, rate_label: p.rate_label, floor_label: p.floor_label,
+  };
+}
 
 /** Puts a counted line into the live draft, exactly the way the tile
     screen does — same draft, so one quotation carries tiles and fittings. */
@@ -12633,7 +13835,7 @@ function addPieceLine(p, room, qty) {
   JK_STATE.lastRoom = room;
   S.draft.lines.push({
     id: 'l' + uuid().slice(0, 8),
-    room: String(room).slice(0, 60), pid: p.id, p,
+    room: String(room).slice(0, 60), pid: p.id, p: snapshotPiece(p),
     mode: 'boxes', area: 0, boxes_in: qty, wbp: 0, disc_bp: 0, rate: null, calc: null,
   });
   touchDraft();
@@ -12700,6 +13902,8 @@ PAGES.warehouse = {
                 <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="in">In</button>
                 <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="out">Out</button>
                 <button class="btn sm ghost" data-act="wh-edit" data-id="${r.stock_id}">${icon('edit')}</button>
+                ${isAdmin() ? h`<button class="btn sm ghost" data-act="wh-del" data-id="${r.stock_id}"
+                  aria-label="Delete ${r.name}" title="Delete this item — admin only">${icon('trash')}</button>` : ''}
               </td></tr>`;
           })}
         </tbody></table>
@@ -12783,6 +13987,58 @@ function whForm(row) {
     catch (e) { toast(errMsg(e), 'bad'); busy(btn, false); }
   };
 }
+
+/* Taking an item off the list for good. The admin's alone: the row leaves the
+   Google Sheet and nothing brings it back. The movement history is kept by
+   default — it says what was received and issued while the item existed, and
+   that is a record of goods, not of a line in a list. */
+ACT['wh-del'] = (el) => {
+  const row = S.t.Stock.get(el.dataset.id);
+  if (!row) return;
+  if (!isAdmin()) { toast('Only the main admin can remove an item from the warehouse.', 'bad'); return; }
+  const moves = [...S.t.StockMoves.values()].filter((m) => String(m.stock_id) === String(row.stock_id));
+  const unit = row.unit === 'piece' ? 'pieces' : 'boxes';
+  const qty = Number(row.qty) || 0;
+  const m = openModal({
+    title: 'Delete ' + row.name, size: 'narrow',
+    body: h`<div class="grid g-1">
+      <div class="banner danger" style="margin:0">${icon('alert')}<div class="grow">
+        <b>This cannot be undone.</b> The item leaves the Google Sheet for good, and no copy is kept anywhere else.</div></div>
+      <div class="small muted">${[row.brand, row.code, row.size].filter(Boolean).join(' · ') || (row.kind === 'sanitary' ? 'Sanitaryware' : 'Tile')}
+        ${row.location ? ` · ${row.location}` : ''}</div>
+      ${qty ? h`<div class="banner warn" style="margin:0">${icon('box')}<div class="grow">
+        It still shows <b>${numText(qty)} ${unit}</b> in the godown. Delete it only if the item itself is gone from the list —
+        to write off the stock instead, use <b>Out</b> or a recount, which leaves a trail.</div></div>` : ''}
+      ${moves.length ? h`<label class="toggle"><input type="checkbox" id="wh-del-moves"><span class="sw"></span>
+        <span>Also remove its ${plural(moves.length, 'movement row', 'movement rows')}</span></label>
+      <p class="small muted" style="margin:0">Left alone, the movements stay in the Sheet as the record of what was
+        received and issued while this item existed.</p>` : ''}
+    </div>`,
+    foot: h`<button class="btn" data-close-m>Cancel</button>
+      <button class="btn danger" id="wh-del-go">${icon('trash')} Delete it</button>`,
+  });
+  $('#wh-del-go', m.el).onclick = async (ev) => {
+    const btn = ev.currentTarget;
+    const withMoves = !!($('#wh-del-moves', m.el) || {}).checked;
+    busy(btn, true, 'Deleting…');
+    try {
+      const res = await write('deleteStock', { stock_id: row.stock_id, with_moves: withMoves });
+      // The row is gone from the Sheet; the sync carries changes, not removals,
+      // so the local copy goes here rather than lingering until the next load.
+      S.t.Stock.delete(row.stock_id);
+      if (res && res.moves) for (const mv of moves) S.t.StockMoves.delete(mv.move_id);
+      emit('data', new Set(['Stock', 'StockMoves']));
+      m.close();
+      toast(`${row.name} removed from the warehouse.`, 'good');
+      renderPage();
+    } catch (e) {
+      busy(btn, false);
+      toast(/unknown action/i.test(errMsg(e))
+        ? 'The Google Sheet is still running the previous script, which cannot delete a warehouse item. Ask the admin to paste the new Code.gs into Apps Script and deploy it — the web app link does not change.'
+        : errMsg(e), 'bad', 10000);
+    }
+  };
+};
 
 ACT['wh-move'] = (el) => {
   const row = S.t.Stock.get(el.dataset.id);
@@ -13911,6 +15167,337 @@ ACT['open-ai'] = () => openAiPanel();
 /* Support opens the assistant rather than the placeholder page. */
 ACT['open-support'] = () => openHelpPanel();
 
+/* ---- 80-motion.js ---- */
+/* ==================================================================
+   1.1 — motion runtime and the display-size corrections.
+
+   Registers itself the way 78-wizard.js and 79-dock.js do: nothing in
+   an earlier module is edited except the two places that genuinely
+   cannot be reached from outside (openModal's close, and renderNav's
+   redraw), which are patched in 50-ui.js with a note each.
+
+   The rule for every animation here: move on arrival, move on touch,
+   move when a person caused a change. Never on a background sync —
+   the Sheet is polled every five seconds all day, and anything that
+   animates on that redraw makes the screen twitch from morning to
+   closing time.
+   ================================================================== */
+
+/* ---------- Does this device want less movement? ---------- */
+function lessMotion() {
+  try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; }
+}
+
+/* ==================================================================
+   1. A top bar that fits, at every width and every display size
+   ------------------------------------------------------------------
+   The bar's room is not the viewport: the sidebar takes 248px of it,
+   and the display size scales the whole layout with `zoom`, so a
+   media query is measuring the wrong thing twice over. Rather than
+   add more breakpoints and hope, the bar is laid out, measured, and
+   folded one notch at a time until it fits — and how far it had to
+   fold is written to data-bar for the stylesheet to act on.
+
+   It is set to 0 here, before the shell is ever drawn, so the bar
+   never folds on the way in and then springs open.
+   ================================================================== */
+document.documentElement.dataset.bar = '0';
+
+function uiScale() {
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui-scale'));
+  return Number.isFinite(v) && v > 0 ? v : 1;
+}
+
+const BAR_LEVELS = 3;
+let fitting = false;
+function fitBar() {
+  const root = document.documentElement;
+  const bar = document.querySelector('.topbar');
+  const acts = bar && bar.querySelector('.top-actions');
+  if (!bar || !acts) { root.dataset.bar = '0'; return; }
+  if (fitting) return;
+  fitting = true;
+  try {
+    const k = uiScale();
+    const title = bar.querySelector('.page-title');
+    const search = bar.querySelector('.top-search');
+    for (let level = 0; ; level++) {
+      root.dataset.bar = String(level);
+      if (level >= BAR_LEVELS) break;
+      // Reading a rectangle here forces the layout the line above asked
+      // for, so each pass measures the bar as it has just been folded.
+      const pad = parseFloat(getComputedStyle(bar).paddingRight) || 0;
+      const over = (acts.getBoundingClientRect().right - bar.getBoundingClientRect().right) / k + pad;
+      // On the desktop layout the page title is the first thing flexbox
+      // takes room from, and it will shrink to nothing without the bar
+      // ever overflowing. A bar whose title has been squeezed away is as
+      // broken as one that runs off the edge, so it counts as not fitting.
+      const onDesktop = !!(search && search.getBoundingClientRect().width > 0);
+      const squeezed = onDesktop && title && title.getBoundingClientRect().width / k < 72;
+      if (over <= 0.5 && !squeezed) break;
+    }
+  } finally { fitting = false; }
+}
+
+let barQueued = 0;
+function queueFit() {
+  if (barQueued) return;
+  barQueued = requestAnimationFrame(() => { barQueued = 0; fitBar(); });
+}
+window.addEventListener('resize', queueFit, { passive: true });
+window.addEventListener('orientationchange', () => setTimeout(queueFit, 150));
+
+/* The three places the bar's contents or its scale can change. Each is
+   wrapped rather than edited, so the modules that own them stay as
+   they are. */
+(function hookBar() {
+  const ds = dsApply, shell = renderShell, bits = renderTopbarBits;
+  dsApply = function () { const o = ds.apply(this, arguments); queueFit(); return o; };
+  renderShell = function () { const o = shell.apply(this, arguments); queueFit(); return o; };
+  renderTopbarBits = function () { const o = bits.apply(this, arguments); queueFit(); return o; };
+})();
+
+/* ==================================================================
+   2. Touch
+   ------------------------------------------------------------------
+   Bound to pointerdown rather than click, so the ink starts before
+   any handler has had its chance to be slow.
+   ================================================================== */
+const RIPPLE_ON = '.btn, .icon-btn, .dock-btn, .nav a, .qa-chip, .seg button, .chip, .size-btn, .bottom-nav a';
+document.addEventListener('pointerdown', (e) => {
+  if (lessMotion() || e.button > 0) return;
+  const el = e.target.closest(RIPPLE_ON);
+  if (!el || el.disabled || el.classList.contains('ripple-host')) return;
+  const r = el.getBoundingClientRect();
+  if (!r.width || r.width > 900) return;
+  const size = Math.round(Math.hypot(r.width, r.height) * 1.1);
+  // The rectangle is in viewport pixels and the element's own box is in
+  // its (possibly zoomed) pixels, so divide the offset back down.
+  const k = el.closest('.app') ? uiScale() : 1;
+  el.style.setProperty('--rx', Math.round((e.clientX - r.left) / k) + 'px');
+  el.style.setProperty('--ry', Math.round((e.clientY - r.top) / k) + 'px');
+  el.style.setProperty('--rr', Math.round(size / k) + 'px');
+  // The ink is cut to the button's own corners rather than to a guess.
+  const cs = getComputedStyle(el);
+  el.style.setProperty('--rclip', [cs.borderTopLeftRadius, cs.borderTopRightRadius,
+    cs.borderBottomRightRadius, cs.borderBottomLeftRadius].join(' '));
+  el.classList.add('ripple-host');
+  setTimeout(() => {
+    el.classList.remove('ripple-host');
+    el.style.removeProperty('--rclip');
+  }, 540);
+}, { passive: true });
+
+/* ==================================================================
+   3. Figures that count up
+   ------------------------------------------------------------------
+   Only on arrival at a page, never on a redraw. The element's real
+   text is written back at the end, character for character, so a
+   figure can never be left showing a rounded stand-in — and the
+   aria-label carries the true value the whole way through for anyone
+   listening to it rather than looking.
+   ================================================================== */
+const TALLY_ON = '.kpis .v, .t-value, .mini-stat .v, .tally';
+function countUp(root) {
+  if (lessMotion()) return;
+  for (const el of $$(TALLY_ON, root)) {
+    if (el.dataset.counted) continue;
+    el.dataset.counted = '1';
+    const text = el.textContent.trim();
+    // Split into what comes before the digits, the number, and what
+    // comes after, so a currency mark and a "L" or "K" survive.
+    const m = /^([^\d-]*)(-?[\d,]+(?:\.\d+)?)(.*)$/.exec(text);
+    if (!m) continue;
+    const target = Number(m[2].replace(/,/g, ''));
+    if (!Number.isFinite(target) || Math.abs(target) < 10) continue;
+    const dec = (m[2].split('.')[1] || '').length;
+    const grouped = m[2].includes(',');
+    el.setAttribute('aria-label', text);
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / 620);
+      if (p >= 1) { el.textContent = text; return; }
+      // Decelerating, so the eye reads the final figure long before
+      // the animation actually ends.
+      const v = target * (1 - Math.pow(1 - p, 3));
+      let n = v.toFixed(dec);
+      if (grouped) n = groupIndian(String(Math.trunc(Math.abs(v)))) + (dec ? '.' + n.split('.')[1] : '');
+      el.textContent = m[1] + (v < 0 ? '-' : '') + n.replace('-', '') + m[3];
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+}
+
+/* ---------- A figure that moved gets one pulse ---------- */
+const bumpWas = new Map();
+function bumpChanged(root) {
+  for (const el of $$(TALLY_ON, root)) {
+    const label = el.previousElementSibling ? el.previousElementSibling.textContent.trim() : '';
+    if (!label) continue;
+    const key = UI.page + '|' + label;
+    const now = el.getAttribute('aria-label') || el.textContent.trim();
+    const was = bumpWas.get(key);
+    bumpWas.set(key, now);
+    if (was === undefined || was === now || lessMotion()) continue;
+    el.classList.remove('bumped');
+    void el.offsetWidth;
+    el.classList.add('bumped');
+    setTimeout(() => el.classList.remove('bumped'), 700);
+  }
+}
+
+/* ==================================================================
+   4. Rows and cards that arrive as you reach them
+   ------------------------------------------------------------------
+   The page's arrival animation staggers its first few children. On a
+   long page everything after those is below the fold while it plays,
+   so it waits and comes in when it is scrolled to instead. Each one
+   is unhooked the moment it has been seen.
+   ================================================================== */
+let revealObs = null;
+function stageBelowFold(page) {
+  if (lessMotion() || !('IntersectionObserver' in window)) return;
+  const fold = window.innerHeight;
+  let n = 0;
+  for (const el of page.children) {
+    if (n++ < 4) continue;
+    if (el.getBoundingClientRect().top > fold) el.classList.add('reveal');
+  }
+}
+let revealGuard = 0;
+function watchReveals(page) {
+  if (lessMotion() || !('IntersectionObserver' in window)) return;
+  // A card that is waiting to be scrolled to is invisible until it is.
+  // If anything ever stopped the observer from firing — an old browser,
+  // a page that never scrolls — that card would be invisible for good,
+  // which is not a trade worth making for an animation. So whatever is
+  // still waiting a few seconds later is simply shown.
+  clearTimeout(revealGuard);
+  revealGuard = setTimeout(() => {
+    for (const el of $$('.reveal:not(.seen)')) el.classList.add('seen');
+  }, 6000);
+  if (!revealObs) {
+    revealObs = new IntersectionObserver((entries) => {
+      for (const en of entries) {
+        if (!en.isIntersecting) continue;
+        en.target.classList.add('seen');
+        revealObs.unobserve(en.target);
+      }
+    }, { rootMargin: '0px 0px -40px 0px', threshold: 0.01 });
+  }
+  for (const el of $$('.reveal:not(.seen)', page)) revealObs.observe(el);
+}
+
+/* ==================================================================
+   5. Charts draw themselves in
+   ------------------------------------------------------------------
+   40-charts.js writes lines as <polyline> and bars as <path class="bar">.
+   SVG cannot work out a line's length in CSS, so it is measured here.
+   ================================================================== */
+function drawCharts(page) {
+  if (lessMotion()) return;
+  for (const line of $$('.viz-chart svg polyline:not([data-drawn])', page)) {
+    line.dataset.drawn = '1';
+    let len = 0;
+    try { len = line.getTotalLength(); } catch (e) { continue; }
+    if (!len || len > 20000) continue;
+    line.style.setProperty('--len', Math.ceil(len));
+    line.classList.add('draw-line');
+  }
+  for (const chart of $$('.viz-chart:not([data-grown])', page)) {
+    const bars = chart.querySelectorAll('svg path.bar');
+    if (!bars.length || bars.length > 120) continue;
+    chart.dataset.grown = '1';
+    chart.classList.add('bars-in');
+    // The whole sweep takes the same fifth of a second whether the
+    // chart has seven bars or thirty-one.
+    const step = Math.min(18, 220 / bars.length);
+    bars.forEach((b, i) => { b.style.animationDelay = Math.round(i * step) + 'ms'; });
+  }
+}
+
+/* ==================================================================
+   6. The travelling pill on the phone's bottom bar
+   ================================================================== */
+function markBottom() {
+  const bn = $('#bottom-nav');
+  if (!bn || !bn.children.length) return;
+  const active = bn.querySelector('a.active');
+  let mk = bn.querySelector('.bn-marker');
+  if (!active) { if (mk) mk.classList.remove('on'); return; }
+  if (!mk) { mk = document.createElement('i'); mk.className = 'bn-marker'; bn.appendChild(mk); }
+  const w = Math.min(44, Math.round(active.offsetWidth * 0.6));
+  const x = Math.round(active.offsetLeft + (active.offsetWidth - w) / 2);
+  const place = () => { mk.style.width = w + 'px'; mk.style.transform = `translateX(${x}px)`; };
+  // The first placement is silent: a pill sliding in from the left
+  // edge on every sign-in would be noise, not feedback.
+  if (!mk.classList.contains('on')) {
+    const t = mk.style.transition;
+    mk.style.transition = 'none';
+    place();
+    void mk.offsetWidth;
+    mk.style.transition = t;
+    mk.classList.add('on');
+    return;
+  }
+  place();
+}
+window.addEventListener('resize', markBottom, { passive: true });
+
+/* ==================================================================
+   7. One pass after every page draw
+   ------------------------------------------------------------------
+   renderPage() is the single place every page in the app is drawn, so
+   it is wrapped here rather than called from twenty-nine modules.
+   ================================================================== */
+let arriving = false;
+let lastTouch = 0;
+let swapT = 0;
+function afterRender() {
+  const page = $('#page');
+  if (!page) return;
+  fitBar();
+  markBottom();
+  if (arriving) {
+    arriving = false;
+    countUp(page);
+    drawCharts(page);
+    stageBelowFold(page);
+  } else {
+    bumpChanged(page);
+  }
+  watchReveals(page);
+}
+/* A redraw that follows a tap is an answer and should look like one.
+   A redraw the sync caused should look like nothing. The only thing
+   that tells them apart is whether a person touched the page in the
+   last fraction of a second. */
+for (const evt of ['click', 'change']) {
+  document.addEventListener(evt, (e) => {
+    if (e.target && e.target.closest && e.target.closest('[data-act], [data-chg], .pill-tabs button, th.sortable')) lastTouch = Date.now();
+  }, true);
+}
+(function hookRenderPage() {
+  const inner = renderPage;
+  renderPage = function (scrollTop) {
+    if (scrollTop) arriving = true;
+    const page = $('#page');
+    const answering = !scrollTop && !lessMotion() && Date.now() - lastTouch < 450;
+    const out = inner.apply(this, arguments);
+    if (page && answering) {
+      page.classList.remove('swapped');
+      void page.offsetWidth;
+      page.classList.add('swapped');
+      clearTimeout(swapT);
+      swapT = setTimeout(() => page.classList.remove('swapped'), 400);
+    }
+    // After the frame the new markup actually laid out in — offsetLeft
+    // and getTotalLength both answer for the old page before that.
+    requestAnimationFrame(afterRender);
+    return out;
+  };
+})();
 /* ---- 90-main.js ---- */
 /* ==================================================================
    Boot
