@@ -14920,6 +14920,7 @@ function aiBody() {
         ? 'Answers from your own live Sheet data in seconds. Here is what you will be able to ask.'
         : 'The manager view reads the same data and reports on staff, margins and rate edits.'}</p>
       <div class="ai-state"><span class="dot"></span>Not switched on yet</div>
+      ${isAdmin() ? h`<div style="margin:0 0 14px;text-align:center"><button type="button" class="btn primary" data-act="ai-key">${icon('ai')} Add the Gemini key</button></div>` : ''}
       ${AI_SUGGEST.map(([cat, ic, qs]) => h`<section class="ai-cat"><h5>${icon(ic)}${cat}</h5>
         <div class="ai-chips">${qs.map((q) => h`<button type="button" class="ai-chip" data-act="ai-try">${q}</button>`)}</div></section>`)}
     </div></div>`;
@@ -16424,7 +16425,7 @@ ACT['open-ai'] = async () => {
         <h3>The assistant is not set up yet</h3>
         <p>${isAdmin() ? 'Add a Gemini key in Settings and it switches on for everybody.' : 'Still on testing by ADMIN.'}</p>
         <div class="acts">${isAdmin()
-          ? h`<a class="btn primary" href="#/settings">${icon('gear')} Open Settings</a>`
+          ? h`<button class="btn primary" data-act="ai-key">${icon('ai')} Add the Gemini key</button>`
           : h`<button class="btn primary" data-act="ask-approval" data-feature="ai">${icon('send')} Ask for approval from ADMIN</button>`}</div>
       </div>`,
     });
