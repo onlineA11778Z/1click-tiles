@@ -3300,7 +3300,28 @@ function act_scanPriceTag(req, me) {
     the same rules the screens already obey — so a question that asks for
     somebody else's figures cannot be answered, however it is phrased. The
     model is never sent what the asker could not already read. */
+/** A row count without reading the rows. The old code called readTable_
+    just to take .length, which parsed every cell of every row — on the
+    Products sheet that is 4,905 rows converted and thrown away, on every
+    single question. The sheet knows how many rows it has. */
+function aiCount_(name) {
+  try { return Math.max(0, sheet_(name).getLastRow() - 1); } catch (e) { return 0; }
+}
+
 function aiScopeFor_(me) {
+  /* The figures are rebuilt at most once a minute and a half. Somebody
+     asking three questions in a row waits for the Sheet once, not three
+     times, and nothing they are shown is ever more than 90 seconds old. */
+  const cache = CacheService.getScriptCache();
+  const ck = 'aiscope_' + me.staff_id;
+  const hit = cache.get(ck);
+  if (hit) {
+    try {
+      const o = JSON.parse(hit);
+      if (o && o.lines) return { role: me.role, name: me.name, lines: o.lines };
+    } catch (e) { /* stale shape — rebuild below */ }
+  }
+
   const out = { role: me.role, name: me.name, lines: [] };
   const admin = isAdminRole_(me);
   const desk = isReception_(me);
@@ -3310,13 +3331,16 @@ function aiScopeFor_(me) {
 
   if (desk && !admin) {
     const today = stamp_().iso.slice(0, 10);
-    const visits = readTable_('Visits').filter(function (v) { return String(v.date) === today; });
+    // Read once, filter twice. It used to read the whole sheet for each.
+    const allVisits = readTable_('Visits');
+    const visits = allVisits.filter(function (v) { return String(v.date) === today; });
+    const due = allVisits.filter(function (v) { return v.follow_up && !v.follow_up_done; });
     out.lines.push('Guest desk today: ' + visits.length + ' visits logged.');
-    const due = readTable_('Visits').filter(function (v) { return v.follow_up && !v.follow_up_done; });
     out.lines.push('Follow-ups outstanding: ' + due.length + '.');
-    out.lines.push('Brands in the QR workshop: ' + readTable_('Brands').length + '. Products with a code: ' + readTable_('QrProducts').length + '.');
+    out.lines.push('Brands in the QR workshop: ' + aiCount_('Brands') + '. Products with a code: ' + aiCount_('QrProducts') + '.');
     out.lines.push('You may discuss the guest desk, follow-ups, attendance and the QR workshop only.');
     out.lines.push('You hold no quotation values, no staff performance and no product cost, so say plainly that those are not yours to answer.');
+    cache.put(ck, JSON.stringify({ lines: out.lines }), 90);
     return out;
   }
 
@@ -3328,9 +3352,9 @@ function aiScopeFor_(me) {
   out.lines.push((admin ? 'Whole showroom' : 'Your own work') + ' this month: ' +
     thisMonth.length + ' quotations, ' + Math.round(value / 100) + ' rupees in total.');
   out.lines.push('Recent quotations: ' + mine.slice(-12).map(function (q) {
-    return q.quote_no + ' for ' + (q.customer_name || 'walk-in') + ' at ' + Math.round((Number(q.grand_total) || 0) / 100) + ' rupees, ' + (q.status || 'Open');
+    return q.quote_no + ' for ' + (q.customer_name || 'walk-in') + ' at ' + Math.round((Number(q.grand_total) || 0) / 100) + ' rupees, ' + (q.status || 'open');
   }).join('; ') + '.');
-  out.lines.push('Products in the price list: ' + readTable_('Products').length + '.');
+  out.lines.push('Products in the price list: ' + aiCount_('Products') + '.');
 
   if (admin) {
     out.lines.push('Staff: ' + readTable_('Users').filter(function (u) { return u.active !== 'no'; })
@@ -3340,6 +3364,7 @@ function aiScopeFor_(me) {
     out.lines.push('These are this person\'s own quotations. You hold nobody else\'s figures, no dealer price, no margin, no staff list and no guest-desk data.');
     out.lines.push('If asked for any of those, say they are not yours to answer and suggest asking the admin.');
   }
+  cache.put(ck, JSON.stringify({ lines: out.lines }), 90);
   return out;
 }
 

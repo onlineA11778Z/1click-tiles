@@ -16609,7 +16609,7 @@ function vxSpeak(text, onEnd) {
 /* ---------- The panel ----------
    One way in, two ways to use it. Which one is remembered, so somebody who
    always talks to it does not pick "Speak" twice a day for a year. */
-const AIV = { view: 'home', busy: false, log: [], note: '' };
+const AIV = { view: 'home', busy: false, log: [], note: '', timer: 0 };
 
 function aiHeadRow() {
   return h`<div class="axr">
@@ -16722,6 +16722,17 @@ async function aiAsk(q, spoken) {
     const cap = m && m.el.querySelector('#ax-cap');
     if (cap) setHtml(cap, h`Thinking…`);
   }
+  /* A question can take a few seconds — the Sheet, then Gemini. A counter
+     that moves is the difference between waiting and wondering. */
+  const t0 = Date.now();
+  AIV.timer = setInterval(() => {
+    const secs = Math.round((Date.now() - t0) / 1000);
+    if (secs < 2) return;
+    const w = aiModal && aiModal.el.querySelector('#ai-wait');
+    if (w) setHtml(w, h`<span class="scan-dots"><i></i><i></i><i></i></span> thinking… ${secs}s`);
+    const cp = aiModal && aiModal.el.querySelector('#ax-cap');
+    if (cp && spoken) setHtml(cp, h`Thinking… ${secs}s`);
+  }, 1000);
   try {
     const r = await API.call('askAi', { question: q }, { timeout: 45000 });
     const answer = String(r.answer || '').trim();
@@ -16759,6 +16770,7 @@ async function aiAsk(q, spoken) {
       log.scrollTop = log.scrollHeight;
     }
   }
+  if (AIV.timer) { clearInterval(AIV.timer); AIV.timer = 0; }
   AIV.busy = false;
 }
 
