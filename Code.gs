@@ -2897,6 +2897,16 @@ function inr_(paise) {
    Pick "authorizeDrive" in the toolbar dropdown, press Run, and
    approve the prompt. You never need to run it again.
    =================================================================== */
+/* Run this ONCE from the editor (pick authorizeAi in the function box, press
+   Run) and approve the prompt. It asks Google for the one permission the
+   assistant needs — permission to call an outside web address — which is what
+   "You do not have permission to call UrlFetchApp.fetch" means. Nothing is
+   sent anywhere: the call below goes to Google's own test address. */
+function authorizeAi() {
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/discovery/v1/apis', { muteHttpExceptions: true });
+  Logger.log('Outside-web permission granted (' + r.getResponseCode() + '). The assistant and tag scanning will work now.');
+}
+
 function authorizeDrive() {
   var f = DriveApp.createFile(
     Utilities.newBlob('ok', 'text/plain', '1Click Tiles permission check.txt'));

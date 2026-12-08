@@ -4205,6 +4205,51 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 9px 12px; display: flex; align-items: center; gap: 9px;
   background: linear-gradient(transparent, rgba(8,14,26,.88)); color: #dbe6fb; font-size: 12.5px; font-weight: 600;
 }
+/* ---------- the assistant panel ---------- */
+.axr { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+.ax-pick { display: grid; gap: 10px; }
+.ax-card { display: grid; grid-template-columns: 44px 1fr; grid-template-rows: auto auto;
+  gap: 2px 12px; align-items: center; text-align: left; padding: 15px 16px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease; }
+.ax-card:hover { transform: translateY(-1px); border-color: var(--qr-blue); box-shadow: 0 6px 20px rgba(37,99,235,.14); }
+.ax-card .ax-ico { grid-row: 1 / span 2; display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 13px; background: rgba(37,99,235,.11); color: var(--qr-blue); }
+.ax-card b { font-size: 15.5px; }
+.ax-card span:last-child { font-size: 12.8px; color: var(--muted); }
+.ax-card.speak .ax-ico { background: linear-gradient(135deg, #2563eb, #60a5fa); color: #fff; }
+
+.ax-log { max-height: 38vh; overflow: auto; padding: 2px; display: grid; gap: 9px; }
+.ax-me { justify-self: end; max-width: 86%; padding: 9px 13px; border-radius: 15px 15px 4px 15px;
+  background: var(--qr-blue); color: #fff; font-size: 13.5px; line-height: 1.5; }
+.ax-it { justify-self: start; max-width: 92%; padding: 9px 13px; border-radius: 15px 15px 15px 4px;
+  background: var(--surface-2, rgba(127,127,127,.09)); color: var(--text-2);
+  font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; }
+.ax-it.bad { color: var(--critical-text); }
+
+/* The asking bar, one pill with the mic and send inside it. */
+.ax-bar { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 16px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  transition: border-color .14s ease, box-shadow .14s ease; }
+.ax-bar:focus-within { border-color: var(--qr-blue); box-shadow: 0 0 0 3px rgba(37,99,235,.14); }
+.ax-bar input { flex: 1; min-width: 0; border: 0; outline: 0; background: none;
+  color: var(--text); font: inherit; font-size: 14px; padding: 8px 0; }
+.ax-mic, .ax-send { flex: none; width: 38px; height: 38px; border-radius: 50%; border: 0;
+  display: grid; place-items: center; cursor: pointer; }
+.ax-mic { background: transparent; color: var(--muted); }
+.ax-mic:hover { color: var(--qr-blue); background: rgba(37,99,235,.10); }
+.ax-send { background: var(--qr-blue); color: #fff; }
+
+/* The speaking stage. */
+.ax-stage { border-radius: 18px; overflow: hidden; background: #0b1222; padding-bottom: 14px; }
+.ax-rx { display: block; width: 100%; height: 268px; cursor: pointer; }
+.ax-cap { text-align: center; color: #cfe0ff; font-size: 14.5px; font-weight: 650; margin-top: -6px; }
+.ax-said { text-align: center; color: #eaf2ff; font-size: 14px; line-height: 1.5;
+  min-height: 44px; padding: 8px 18px 0; white-space: pre-wrap; }
+.ax-ctl { display: flex; gap: 9px; align-items: center; justify-content: center; margin-top: 13px; }
+.ax-talk { border-radius: 999px; padding-inline: 20px; }
+@media (max-width: 480px) { .ax-rx { height: 232px; } }
+
 .scan-dots { display: inline-flex; gap: 3px; }
 .scan-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--qr-blue); display: block; animation: dotBounce 1.1s infinite; }
 .scan-dots i:nth-child(2) { animation-delay: .15s; } .scan-dots i:nth-child(3) { animation-delay: .3s; }
@@ -14883,7 +14928,7 @@ function qaMount() {
 }
 ACT['open-wizard'] = (el, e) => { if (e) e.stopPropagation(); QA.open = !QA.open; qaMount(); };
 ACT['qa-wizard'] = () => { QA.open = false; qaMount(); go('wizard'); };
-ACT['qa-ai'] = () => { QA.open = false; qaMount(); openAiPanel(); };
+ACT['qa-ai'] = () => { QA.open = false; qaMount(); ACT['open-ai'](); };
 ACT['qa-todo'] = () => { QA.open = false; qaMount(); go('todo'); };
 
 /* ==================================================================
@@ -15250,7 +15295,7 @@ try {
 
 /* The wizard parks a locked-feature modal on the AI button; the real
    panel replaces it now that there is one to show. */
-ACT['open-ai'] = () => openAiPanel();
+/* The real assistant defines this further down; the mock panel is retired. */
 /* Support opens the assistant rather than the placeholder page. */
 ACT['open-support'] = () => openHelpPanel();
 
@@ -16360,54 +16405,535 @@ function aiSuggestions() {
   return ['How much have I quoted this month?', 'What was my last quotation?', 'How many quotations have I written?'];
 }
 
-function openAi() {
-  let busy = false;
-  const ask = async (m, q) => {
-    if (busy || !q.trim()) return;
-    busy = true;
-    const log = m.el.querySelector('#ai-log');
-    const inp = m.el.querySelector('#ai-q');
-    inp.value = '';
-    log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row" style="margin:10px 0 4px"><b>${q}</b></div>`));
-    log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row" id="ai-wait" style="color:var(--muted);font-size:13.5px">
-      <span class="scan-dots"><i></i><i></i><i></i></span> thinking…</div>`));
-    log.scrollTop = log.scrollHeight;
-    try {
-      const r = await API.call('askAi', { question: q }, { timeout: 45000 });
-      const w = m.el.querySelector('#ai-wait'); if (w) w.remove();
-      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row" style="font-size:13.5px;line-height:1.55;color:var(--text-2);white-space:pre-wrap">${r.answer}</div>`));
-      aiState.used = r.used || aiState.used + 1;
-      const c = m.el.querySelector('#ai-count');
-      if (c) setHtml(c, h`${aiState.used} of ${aiState.limit} today`);
-    } catch (e) {
-      const w = m.el.querySelector('#ai-wait'); if (w) w.remove();
-      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row small" style="color:var(--critical-text)">${e.message || 'That did not go through.'}</div>`));
-    }
-    log.scrollTop = log.scrollHeight;
-    busy = false;
-  };
+if (!ICONS.bellOff) ICONS.bellOff = '<path d="M9 8a6 6 0 0 1 9-1M6.2 11.4C6.07 16.5 3 18 3 18h12"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path d="m3 3 18 18"/>';
+/* ==================================================================
+   The assistant — two ways in: Chat, or Speak with AI.
 
-  openModal({
-    title: 'Assistant',
-    size: 'narrow',
-    body: h`<div>
-      <div class="row" style="gap:8px;align-items:center;margin-bottom:10px">
-        <span class="lock-chip brandy">${icon('ai', 'sm')}Gemini</span>
-        <span class="small muted" id="ai-count">${aiState.used} of ${aiState.limit} today</span>
-      </div>
-      <div id="ai-log" style="max-height:40vh;overflow:auto;padding:2px"></div>
-      <div id="ai-sugg" class="row wrap" style="gap:7px;margin:12px 0 10px">
-        ${aiSuggestions().map((s) => h`<button class="btn sm ghost" data-s="${s}">${s}</button>`)}
-      </div>
-      <div class="pin-field">${icon('search')}<input id="ai-q" type="text" placeholder="Ask about your own work…" autocomplete="off"></div>
-      <p class="small muted" style="margin:10px 2px 0">It only sees what you can already see on your own screens. ${isAdmin() ? '' : 'Other people’s figures, cost prices and settings are not available to it.'}</p>
-    </div>`,
-    onMount(m) {
-      const inp = m.el.querySelector('#ai-q');
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ask(m, inp.value); } });
-      m.el.querySelectorAll('#ai-sugg [data-s]').forEach((b) => { b.onclick = () => ask(m, b.dataset.s); });
+   The speaking screen is the Jarvis HUD reactor, ported from the
+   desktop build's ui.py (_paint_core) line for line: the same two
+   atmosphere gradients, the same corner marks and broken crosshair,
+   the same 72 graduations, the same five sweeping arc sets at the
+   same radii and speeds, the same 60-spike voice ring, and the same
+   level smoothing — the peak decays by 0.86 a frame and the drawn
+   value chases it at 0.45. Only the palette changes: blue.
+
+   There is no wake word. The microphone opens when it is tapped and
+   closes when it is tapped again, and nothing listens in between.
+   ================================================================== */
+const RX = {
+  bg: '#0b1222', pri: '#2563eb', acc: '#7fb2ff', acc2: '#bcd7ff',
+  listen: '#38bdf8', muted: '#94a3b8', white: '#eaf2ff',
+};
+function rxRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+/* Pre-mixed onto the background exactly as the desktop does, rather than
+   leaning on canvas alpha — same reason: the opaque path is cheaper, and
+   the result is identical. */
+function rxMix(col, a) {
+  const k = Math.max(0, Math.min(1, a));
+  const b = rxRgb(RX.bg); const c = rxRgb(col);
+  return `rgb(${Math.round(b[0] + (c[0] - b[0]) * k)},${Math.round(b[1] + (c[1] - b[1]) * k)},${Math.round(b[2] + (c[2] - b[2]) * k)})`;
+}
+const RXS = { amp: 0, live: 0, phase: 0, last: 0, state: 'IDLE', speaking: false, muted: false, raf: 0 };
+/** The audio threads' entry point: keep the louder, let the frame decay it. */
+function rxLevel(v) {
+  const lv = Math.max(0, Math.min(1, Number(v) || 0));
+  if (lv > RXS.live) RXS.live = lv;
+}
+function rxColours() {
+  if (RXS.muted) return [RX.muted, RX.muted];
+  if (RXS.speaking) return [RX.pri, RX.acc];
+  if (RXS.state === 'THINKING') return [RX.pri, RX.acc2];
+  if (RXS.state === 'LISTENING') return [RX.pri, RX.listen];
+  return [RX.pri, '#1d4ed8'];
+}
+function rxPaint(cv) {
+  const ctx = cv.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = cv.clientWidth; const H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const now = performance.now() / 1000;
+  const dt = RXS.last ? now - RXS.last : 0.016;
+  RXS.last = now;
+  RXS.live *= 0.86;
+  RXS.amp += (RXS.live - RXS.amp) * 0.45;
+  RXS.phase += Math.min(0.10, Math.max(0, dt));
+
+  const amp = RXS.amp; const t = RXS.phase;
+  const [main, acc] = rxColours();
+  const cx = W / 2; const cy = H / 2;
+  const r = Math.min(W, H) * 0.40;
+  const live = (RXS.speaking || amp > 0.04) && !RXS.muted;
+
+  ctx.fillStyle = RX.bg; ctx.fillRect(0, 0, W, H);
+  ctx.lineCap = 'butt';
+
+  // 1. The atmosphere — the body of light that gives it presence.
+  const lift = 1.0 + 0.55 * amp + (RXS.speaking ? 0.18 : 0);
+  for (const [gr, a0] of [[r * 0.70, 0.30], [r * 0.34, 0.34]]) {
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, gr);
+    g.addColorStop(0.00, rxMix(main, Math.min(0.95, a0 * lift)));
+    g.addColorStop(0.45, rxMix(main, Math.min(0.95, a0 * lift * 0.52)));
+    g.addColorStop(0.78, rxMix(main, Math.min(0.95, a0 * lift * 0.18)));
+    g.addColorStop(1.00, rxMix(main, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, gr, 0, 6.2832); ctx.fill();
+  }
+
+  // 2. Frame marks at the canvas corners — they set the scale.
+  if (W > 40 && H > 40) {
+    const m = Math.min(W, H) * 0.035; const arm = Math.min(W, H) * 0.055;
+    ctx.strokeStyle = rxMix(main, 0.45); ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const x = cx + sx * (W / 2 - m); const y = cy + sy * (H / 2 - m);
+      ctx.moveTo(x, y); ctx.lineTo(x - sx * arm, y);
+      ctx.moveTo(x, y); ctx.lineTo(x, y - sy * arm);
+    }
+    ctx.stroke();
+  }
+
+  // 3. Crosshair, broken around the core.
+  ctx.strokeStyle = rxMix(main, 0.16); ctx.lineWidth = 1;
+  const gap = r * 0.62;
+  ctx.beginPath();
+  ctx.moveTo(cx - W / 2, cy); ctx.lineTo(cx - gap, cy);
+  ctx.moveTo(cx + gap, cy); ctx.lineTo(cx + W / 2, cy);
+  ctx.moveTo(cx, cy - H / 2); ctx.lineTo(cx, cy - gap);
+  ctx.moveTo(cx, cy + gap); ctx.lineTo(cx, cy + H / 2);
+  ctx.stroke();
+
+  // 4. Two thin outer circles. Sparse on purpose.
+  for (const [rr, a] of [[1.00, 0.34], [0.93, 0.16]]) {
+    ctx.strokeStyle = rxMix(main, a); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, r * rr, 0, 6.2832); ctx.stroke();
+  }
+
+  // 5. Long, sparse graduations — 24 majors with minors between.
+  const majors = []; const minors = [];
+  for (let i = 0; i < 72; i++) {
+    const a = i * 5.0 * Math.PI / 180;
+    const ca = Math.cos(a); const sa = Math.sin(a);
+    (i % 3 === 0 ? majors : minors).push(i % 3 === 0
+      ? [cx + ca * r * 0.885, cy + sa * r * 0.885, cx + ca * r * 0.985, cy + sa * r * 0.985]
+      : [cx + ca * r * 0.945, cy + sa * r * 0.945, cx + ca * r * 0.985, cy + sa * r * 0.985]);
+  }
+  const lines = (arr, col, a, w) => {
+    ctx.strokeStyle = rxMix(col, a); ctx.lineWidth = w; ctx.beginPath();
+    for (const l of arr) { ctx.moveTo(l[0], l[1]); ctx.lineTo(l[2], l[3]); }
+    ctx.stroke();
+  };
+  lines(majors, main, 0.42, 1.3);
+  lines(minors, main, 0.18, 1);
+
+  // 6. Sweeping arcs. Speed is the state: idle drifts, thinking hurries,
+  //    speaking runs.
+  const rate = 1.0 + (RXS.state === 'THINKING' ? 1.9 : 0) + (RXS.speaking ? 1.2 : 0);
+  const sets = [
+    [0.955, 118, 2, +1, acc, 0.75, 2.0],
+    [0.845, 82, 3, -1, main, 0.38, 1.3],
+    [0.760, 150, 1, +1, acc, 0.45, 1.6],
+    [0.660, 64, 4, -1, main, 0.26, 1.1],
+    [0.545, 128, 2, +1, main, 0.30, 1.2],
+  ];
+  ctx.lineCap = 'round';
+  sets.forEach(([rr, span, count, dirn, col, a, wid], k) => {
+    const rad = r * rr;
+    ctx.strokeStyle = rxMix(col, a); ctx.lineWidth = wid;
+    const base = (t * rate * (9 + k * 6) * dirn) % 360;
+    for (let s = 0; s < count; s++) {
+      const a0 = (base + s * (360 / count)) * Math.PI / 180;
+      ctx.beginPath(); ctx.arc(cx, cy, rad, a0, a0 + span * Math.PI / 180); ctx.stroke();
+    }
+  });
+  ctx.lineCap = 'butt';
+
+  // 7. The voice, as a ring of graduations that grow with it.
+  const n = 60; const ring = r * 0.415;
+  ctx.strokeStyle = rxMix(live ? acc : main, 0.25 + 0.5 * amp);
+  ctx.lineWidth = 1.6; ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const a = i * (360 / n) * Math.PI / 180;
+    const ca = Math.cos(a); const sa = Math.sin(a);
+    const wob = 0.5 + 0.5 * Math.sin(t * 2.3 + i * 0.42);
+    const idle = 0.018 + 0.012 * Math.sin(t * 1.2 + i * 0.7);
+    const hh = r * (idle + (live ? amp * 0.20 * wob : 0));
+    ctx.moveTo(cx + ca * ring, cy + sa * ring);
+    ctx.lineTo(cx + ca * (ring + hh), cy + sa * (ring + hh));
+  }
+  ctx.stroke();
+
+  // 8. The inner ring the name sits in.
+  const inner = r * 0.355;
+  ctx.strokeStyle = rxMix(acc, 0.30 + 0.45 * amp); ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, inner, 0, 6.2832); ctx.stroke();
+
+  // 9. The name.
+  const name = '1CLICK';
+  const space = Math.max(1, r * 0.018);
+  const fsz = Math.max(8, Math.min(r * 0.105, (inner * 1.75) / name.length * 1.6 - space));
+  ctx.font = `bold ${fsz}px "Courier New", monospace`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = rxMix(RX.white, 0.6 + 0.4 * Math.min(1, amp * 2));
+  ctx.letterSpacing = space.toFixed(1) + 'px';
+  ctx.fillText(name, cx, cy);
+  ctx.letterSpacing = '0px';
+}
+function rxStart(cv) {
+  rxStop();
+  RXS.last = 0;
+  const loop = () => { if (!document.body.contains(cv)) { RXS.raf = 0; return; } rxPaint(cv); RXS.raf = requestAnimationFrame(loop); };
+  RXS.raf = requestAnimationFrame(loop);
+}
+function rxStop() { if (RXS.raf) cancelAnimationFrame(RXS.raf); RXS.raf = 0; }
+
+/* ---------- Hearing and speaking ----------
+   The browser's own speech engine, so nothing is installed and no audio
+   ever leaves the phone except the words themselves, which go to the
+   assistant exactly as typed ones do. Silent mode is the desktop build's
+   `speakReplies`: the answer still arrives, it simply is not read out. */
+const VX = {
+  rec: null, listening: false, speakOn: prefGet('ai_speak', true) !== false,
+  ctx: null, an: null, mic: null, tick: 0, utter: null, final: '', partial: '',
+};
+function vxSupported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+function vxCanSpeak() { return typeof speechSynthesis !== 'undefined'; }
+
+/** Microphone level, 0..1, straight into the reactor — the same number the
+    desktop build pushes in from its PCM. */
+async function vxMeter() {
+  try {
+    if (!VX.ctx) VX.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (VX.ctx.state === 'suspended') await VX.ctx.resume();
+    if (!VX.mic) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      VX.mic = VX.ctx.createMediaStreamSource(stream);
+      VX.an = VX.ctx.createAnalyser();
+      VX.an.fftSize = 512;
+      VX.mic.connect(VX.an);
+    }
+    const buf = new Uint8Array(VX.an.frequencyBinCount);
+    const read = () => {
+      if (!VX.listening) { VX.tick = 0; return; }
+      VX.an.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+      rxLevel(Math.min(1, Math.sqrt(sum / buf.length) * 4.2));
+      VX.tick = requestAnimationFrame(read);
+    };
+    read();
+  } catch (e) { /* no meter: the words still work, the ring just rests */ }
+}
+function vxStopMeter() {
+  if (VX.tick) cancelAnimationFrame(VX.tick);
+  VX.tick = 0;
+}
+
+function vxStop() {
+  VX.listening = false;
+  vxStopMeter();
+  try { if (VX.rec) VX.rec.stop(); } catch (e) { /* already stopped */ }
+  RXS.state = 'IDLE';
+}
+
+/** Tapped on. Nothing listens until this runs, and it runs on a tap only. */
+function vxListen(onPartial, onDone) {
+  const Ctor = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Ctor) { onDone(null, 'This browser cannot listen. Chrome on Android works; use Chat here.'); return; }
+  vxSilence();
+  const rec = new Ctor();
+  VX.rec = rec;
+  rec.lang = 'en-IN';
+  rec.interimResults = true;
+  rec.maxAlternatives = 5;
+  rec.continuous = false;
+  VX.final = ''; VX.partial = '';
+  rec.onresult = (ev) => {
+    let fin = ''; let part = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const r = ev.results[i];
+      if (r.isFinal) fin += r[0].transcript; else part += r[0].transcript;
+    }
+    if (fin) VX.final += fin;
+    VX.partial = part;
+    onPartial((VX.final + ' ' + part).trim());
+  };
+  rec.onerror = (ev) => {
+    VX.listening = false; vxStopMeter();
+    const code = ev && ev.error;
+    if (code === 'no-speech') { onDone(null, 'I did not catch that. Tap and say it again.'); return; }
+    if (code === 'not-allowed' || code === 'service-not-allowed') {
+      onDone(null, 'The microphone is blocked. Allow it for this app in the browser settings.'); return;
+    }
+    if (code === 'aborted') { onDone(null, ''); return; }
+    onDone(null, 'The microphone stopped. Tap to try again.');
+  };
+  rec.onend = () => {
+    VX.listening = false; vxStopMeter();
+    const said = (VX.final + ' ' + VX.partial).trim();
+    if (said) onDone(said, ''); else onDone(null, '');
+  };
+  try {
+    rec.start();
+    VX.listening = true;
+    RXS.state = 'LISTENING';
+    vxMeter();
+  } catch (e) { onDone(null, 'The microphone is already in use.'); }
+}
+
+function vxSilence() {
+  try { if (vxCanSpeak()) speechSynthesis.cancel(); } catch (e) { /* nothing playing */ }
+  RXS.speaking = false;
+}
+
+/** Reads the answer out, and drives the reactor from the speech itself:
+    every word boundary the engine reports is a fresh push, which is what
+    keeps the rings moving in time with the voice rather than to a timer. */
+function vxSpeak(text, onEnd) {
+  if (!VX.speakOn || !vxCanSpeak() || !text) { if (onEnd) onEnd(); return; }
+  try { speechSynthesis.cancel(); } catch (e) { /* nothing playing */ }
+  const u = new SpeechSynthesisUtterance(String(text).slice(0, 1200));
+  VX.utter = u;
+  u.lang = /[ऀ-ॿ]/.test(text) ? 'hi-IN' : 'en-IN';
+  u.rate = 1.0; u.pitch = 1.0;
+  let pulse = 0;
+  u.onstart = () => {
+    RXS.speaking = true; RXS.state = 'SPEAKING';
+    const beat = () => {
+      if (!RXS.speaking) return;
+      rxLevel(0.34 + 0.22 * Math.abs(Math.sin(performance.now() / 150)));
+      pulse = requestAnimationFrame(beat);
+    };
+    beat();
+  };
+  u.onboundary = () => { rxLevel(0.82); };
+  const done = () => {
+    if (pulse) cancelAnimationFrame(pulse);
+    RXS.speaking = false; RXS.state = 'IDLE';
+    if (onEnd) onEnd();
+  };
+  u.onend = done; u.onerror = done;
+  try { speechSynthesis.speak(u); } catch (e) { done(); }
+}
+
+/* ---------- The panel ----------
+   One way in, two ways to use it. Which one is remembered, so somebody who
+   always talks to it does not pick "Speak" twice a day for a year. */
+const AIV = { view: 'home', busy: false, log: [], note: '' };
+
+function aiHeadRow() {
+  return h`<div class="axr">
+    <span class="lock-chip brandy">${icon('ai', 'sm')}Gemini</span>
+    <span class="small muted" id="ai-count">${aiState.used} of ${aiState.limit} today</span>
+    ${AIV.view === 'home' ? '' : h`<button class="btn sm ghost" style="margin-left:auto" data-act="ai-home">${icon('arrowL')} Back</button>`}
+  </div>`;
+}
+
+function aiHome() {
+  return h`${aiHeadRow()}
+    <div class="ax-pick">
+      <button type="button" class="ax-card" data-act="ai-view" data-v="chat">
+        <span class="ax-ico">${icon('docs')}</span>
+        <b>Chat</b>
+        <span>Type a question and read the answer.</span>
+      </button>
+      <button type="button" class="ax-card speak" data-act="ai-view" data-v="speak">
+        <span class="ax-ico">${icon('mic')}</span>
+        <b>Speak with AI</b>
+        <span>Talk to it, and it talks back.</span>
+      </button>
+    </div>
+    <p class="small muted" style="margin:14px 2px 0">It only sees what you can already see on your own screens.${isAdmin() ? '' : ' Other people’s figures, cost prices and settings are not available to it.'}</p>`;
+}
+
+function aiChat() {
+  return h`${aiHeadRow()}
+    <div id="ai-log" class="ax-log"></div>
+    <div id="ai-sugg" class="row wrap" style="gap:7px;margin:12px 0 10px">
+      ${aiSuggestions().map((s) => h`<button class="btn sm ghost" data-s="${s}">${s}</button>`)}
+    </div>
+    <div class="ax-bar">
+      <input id="ai-q" type="text" placeholder="Ask about your own work…" autocomplete="off">
+      ${vxSupported() ? h`<button type="button" class="ax-mic" data-act="ai-view" data-v="speak" title="Speak instead">${icon('mic')}</button>` : ''}
+      <button type="button" class="ax-send" data-act="ai-send" title="Send">${icon('send')}</button>
+    </div>`;
+}
+
+function aiSpeak() {
+  const can = vxSupported();
+  return h`${aiHeadRow()}
+    <div class="ax-stage">
+      <canvas id="ax-rx" class="ax-rx"></canvas>
+      <div class="ax-cap" id="ax-cap">${can ? 'Tap the circle and speak' : 'This browser cannot listen'}</div>
+      <div class="ax-said" id="ax-said"></div>
+    </div>
+    <div class="ax-ctl">
+      <button type="button" class="btn ${can ? 'primary' : ''} ax-talk" id="ax-talk" data-act="ai-talk" ${can ? '' : raw('disabled')}>
+        ${icon('mic')} <span id="ax-talk-t">Tap to speak</span></button>
+      <button type="button" class="btn sm ${VX.speakOn ? '' : 'ghost'}" data-act="ai-silent" id="ax-silent">
+        ${icon(VX.speakOn ? 'bell' : 'bellOff')} ${VX.speakOn ? 'Voice on' : 'Silent'}</button>
+    </div>
+    ${can ? '' : h`<p class="small muted" style="margin:10px 2px 0">Chrome on Android and on a computer can listen. Use Chat here instead.</p>`}`;
+}
+
+function aiViewHtml() {
+  if (AIV.view === 'chat') return aiChat();
+  if (AIV.view === 'speak') return aiSpeak();
+  return aiHome();
+}
+
+function aiRepaint() {
+  if (!aiModal) return;
+  rxStop();
+  aiModal.paint(aiViewHtml());
+  aiMount(aiModal);
+}
+
+function aiMount(m) {
+  if (AIV.view === 'chat') {
+    const inp = m.el.querySelector('#ai-q');
+    const log = m.el.querySelector('#ai-log');
+    if (log && AIV.log.length) {
+      setHtml(log, h`${AIV.log.map((r) => r.me
+        ? h`<div class="ax-me">${r.text}</div>`
+        : h`<div class="ax-it ${r.bad ? 'bad' : ''}">${r.text}</div>`)}`);
+      log.scrollTop = log.scrollHeight;
+    }
+    if (inp) {
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); aiAsk(inp.value); } });
       setTimeout(() => inp.focus(), 40);
-    },
+    }
+    m.el.querySelectorAll('#ai-sugg [data-s]').forEach((b) => { b.onclick = () => aiAsk(b.dataset.s); });
+  }
+  if (AIV.view === 'speak') {
+    const cv = m.el.querySelector('#ax-rx');
+    if (cv) { cv.onclick = () => ACT['ai-talk'](); rxStart(cv); }
+  }
+}
+
+/** One path for a question however it arrived — typed, tapped or spoken. */
+async function aiAsk(q, spoken) {
+  q = String(q || '').trim();
+  if (AIV.busy || !q) return;
+  AIV.busy = true;
+  const m = aiModal;
+  const log = m && m.el.querySelector('#ai-log');
+  if (!spoken) {
+    AIV.log.push({ me: true, text: q });
+    const inp = m && m.el.querySelector('#ai-q');
+    if (inp) inp.value = '';
+    if (log) {
+      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ax-me">${q}</div>`));
+      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ax-it" id="ai-wait"><span class="scan-dots"><i></i><i></i><i></i></span> thinking…</div>`));
+      log.scrollTop = log.scrollHeight;
+    }
+  } else {
+    RXS.state = 'THINKING';
+    const cap = m && m.el.querySelector('#ax-cap');
+    if (cap) setHtml(cap, h`Thinking…`);
+  }
+  try {
+    const r = await API.call('askAi', { question: q }, { timeout: 45000 });
+    const answer = String(r.answer || '').trim();
+    aiState.used = r.used || aiState.used + 1;
+    AIV.log.push({ me: false, text: answer });
+    const c = m && m.el.querySelector('#ai-count');
+    if (c) setHtml(c, h`${aiState.used} of ${aiState.limit} today`);
+    if (spoken) {
+      const cap = m && m.el.querySelector('#ax-cap');
+      const said = m && m.el.querySelector('#ax-said');
+      if (cap) setHtml(cap, h`${VX.speakOn ? 'Speaking…' : 'Answer'}`);
+      if (said) setHtml(said, h`${answer}`);
+      vxSpeak(answer, () => {
+        const c2 = aiModal && aiModal.el.querySelector('#ax-cap');
+        if (c2) setHtml(c2, h`Tap the circle and speak`);
+      });
+      if (!VX.speakOn) RXS.state = 'IDLE';
+    } else if (log) {
+      const w = m.el.querySelector('#ai-wait'); if (w) w.remove();
+      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ax-it">${answer}</div>`));
+      log.scrollTop = log.scrollHeight;
+    }
+  } catch (e) {
+    const msg = aiFriendly(e && e.message);
+    AIV.log.push({ me: false, text: msg, bad: true });
+    if (spoken) {
+      RXS.state = 'IDLE';
+      const cap = m && m.el.querySelector('#ax-cap');
+      const said = m && m.el.querySelector('#ax-said');
+      if (cap) setHtml(cap, h`Tap the circle and speak`);
+      if (said) setHtml(said, h`${msg}`);
+    } else if (log) {
+      const w = m.el.querySelector('#ai-wait'); if (w) w.remove();
+      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ax-it bad">${msg}</div>`));
+      log.scrollTop = log.scrollHeight;
+    }
+  }
+  AIV.busy = false;
+}
+
+/** Google's own wording for a missing permission helps nobody on a phone. */
+function aiFriendly(msg) {
+  const s = String(msg || '');
+  if (/UrlFetchApp|script\.external_request|do not have permission to call/i.test(s)) {
+    return 'The assistant cannot reach Gemini yet — the Sheet’s script is missing one Google permission. '
+      + 'The admin opens Apps Script, runs authorizeAi once and approves it.';
+  }
+  return s || 'That did not go through.';
+}
+
+ACT['ai-view'] = (el) => { AIV.view = el.dataset.v; prefSet('ai_view', AIV.view); aiRepaint(); };
+ACT['ai-home'] = () => { vxStop(); vxSilence(); AIV.view = 'home'; aiRepaint(); };
+ACT['ai-send'] = () => { const i = aiModal && aiModal.el.querySelector('#ai-q'); if (i) aiAsk(i.value); };
+ACT['ai-silent'] = () => {
+  VX.speakOn = !VX.speakOn;
+  prefSet('ai_speak', VX.speakOn);
+  if (!VX.speakOn) vxSilence();
+  const b = aiModal && aiModal.el.querySelector('#ax-silent');
+  if (b) {
+    b.classList.toggle('ghost', !VX.speakOn);
+    setHtml(b, h`${icon(VX.speakOn ? 'bell' : 'bellOff')} ${VX.speakOn ? 'Voice on' : 'Silent'}`);
+  }
+  toast(VX.speakOn ? 'It will read answers out.' : 'Silent — answers stay on screen.', 'good');
+};
+
+/** The microphone opens here and nowhere else. Tap once to start, tap
+    again to stop: there is no wake word and nothing listens in between. */
+ACT['ai-talk'] = () => {
+  const m = aiModal; if (!m) return;
+  const cap = m.el.querySelector('#ax-cap');
+  const said = m.el.querySelector('#ax-said');
+  const tb = m.el.querySelector('#ax-talk-t');
+  if (VX.listening) { vxStop(); if (cap) setHtml(cap, h`Tap the circle and speak`); if (tb) setHtml(tb, h`Tap to speak`); return; }
+  if (AIV.busy) return;
+  vxSilence();
+  if (said) setHtml(said, h``);
+  if (cap) setHtml(cap, h`Listening…`);
+  if (tb) setHtml(tb, h`Stop`);
+  vxListen(
+    (text) => { if (said) setHtml(said, h`${text}`); },
+    (heard, err) => {
+      if (tb) setHtml(tb, h`Tap to speak`);
+      if (err) { RXS.state = 'IDLE'; if (cap) setHtml(cap, h`Tap the circle and speak`); if (said) setHtml(said, h`${err}`); return; }
+      if (!heard) { RXS.state = 'IDLE'; if (cap) setHtml(cap, h`Tap the circle and speak`); return; }
+      if (said) setHtml(said, h`${heard}`);
+      aiAsk(heard, true);
+    }
+  );
+};
+
+function openAi() {
+  AIV.view = prefGet('ai_view', 'home') === 'speak' && vxSupported() ? 'speak' : 'home';
+  AIV.log = [];
+  aiModal = openModal({
+    title: 'AI assistant',
+    size: 'narrow',
+    body: aiViewHtml(),
+    onClose: () => { rxStop(); vxStop(); vxSilence(); aiModal = null; },
+    onMount(m) { aiMount(m); },
   });
 }
 
