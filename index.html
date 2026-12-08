@@ -4175,6 +4175,76 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ==================================================================
+   The QR workshop: the scan animation, the tag grid and the A4 sheet.
+   Blue throughout is the app's own #2563eb, hard-coded on the printed
+   sheet so a tag does not come out teal because somebody switched skin.
+   ================================================================== */
+:root { --qr-blue: #2563eb; }
+
+/* ---------- the scan, while Gemini reads the tag ---------- */
+.scan-stage { position: relative; border-radius: 14px; overflow: hidden; background: #0b1220; display: grid; place-items: center; min-height: 220px; }
+.scan-stage img { width: 100%; display: block; }
+.scan-stage.busy img { filter: saturate(.55) brightness(.8); }
+.scan-line {
+  position: absolute; left: 0; right: 0; height: 3px; opacity: 0; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--qr-blue), #7aabfa, var(--qr-blue), transparent);
+  box-shadow: 0 0 18px 5px rgba(37, 99, 235, .55);
+}
+.scan-stage.busy .scan-line { opacity: 1; animation: scanSweep 1.5s cubic-bezier(.45,0,.55,1) infinite; }
+@keyframes scanSweep { 0% { top: 0; } 50% { top: calc(100% - 3px); } 100% { top: 0; } }
+.scan-grid {
+  position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(37,99,235,.18) 1px, transparent 1px), linear-gradient(90deg, rgba(37,99,235,.18) 1px, transparent 1px);
+  background-size: 26px 26px;
+}
+.scan-stage.busy .scan-grid { opacity: 1; animation: gridPulse 2.2s ease-in-out infinite; }
+@keyframes gridPulse { 0%,100% { opacity: .35; } 50% { opacity: .9; } }
+.scan-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 9px 12px; display: flex; align-items: center; gap: 9px;
+  background: linear-gradient(transparent, rgba(8,14,26,.88)); color: #dbe6fb; font-size: 12.5px; font-weight: 600;
+}
+.scan-dots { display: inline-flex; gap: 3px; }
+.scan-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--qr-blue); display: block; animation: dotBounce 1.1s infinite; }
+.scan-dots i:nth-child(2) { animation-delay: .15s; } .scan-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dotBounce { 0%,70%,100% { transform: translateY(0); opacity: .55; } 35% { transform: translateY(-5px); opacity: 1; } }
+/* a found row settles in, so the eye sees the extraction happen */
+@keyframes fieldIn { from { opacity: 0; transform: translateY(6px); background: rgba(37,99,235,.14); } to { opacity: 1; transform: none; } }
+.ai-row { animation: fieldIn .34s cubic-bezier(.22,1,.36,1) both; }
+
+/* ---------- tag grid on screen ---------- */
+.qr-wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 12px; }
+.qr-cell {
+  border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 12px;
+  display: grid; justify-items: center; gap: 7px; position: relative; transition: box-shadow .2s, border-color .2s, transform .2s;
+}
+.qr-cell:hover { box-shadow: var(--shadow-lg); border-color: var(--qr-blue); transform: translateY(-2px); }
+.qr-cell .brandline { font-weight: 800; font-size: 12px; letter-spacing: .4px; color: var(--qr-blue); }
+.qr-cell svg { width: 100%; height: auto; max-width: 132px; display: block; }
+.qr-cell .pcode { font: 700 12.5px var(--mono); letter-spacing: .4px; color: #111; word-break: break-all; text-align: center; }
+.qr-cell .pname { font-size: 11.5px; color: var(--muted); text-align: center; line-height: 1.25; }
+.qr-cell .pick { position: absolute; top: 7px; left: 7px; width: 18px; height: 18px; }
+
+/* ---------- the A4 sheet, 8 to a page ---------- */
+@media print {
+  body.qrsheet > *:not(#print-root) { display: none !important; }
+  #print-root { display: block !important; }
+}
+.qr-sheet { font: 13px var(--font); color: #000; }
+.qr-page { page-break-after: always; break-after: page; }
+.qr-page:last-child { page-break-after: auto; break-after: auto; }
+.qr-grid8 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, 1fr); height: 277mm; }
+.qr-tag {
+  border: 1px dashed #c9cfd8; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 3mm; padding: 4mm; text-align: center;
+}
+.qr-tag .wm { font-weight: 800; font-size: 11pt; letter-spacing: .4pt; color: #2563eb; }
+.qr-tag svg { width: 38mm; height: 38mm; display: block; }
+.qr-tag .cd { font-family: var(--mono); font-weight: 700; font-size: 11pt; letter-spacing: .6pt; color: #000; }
+.qr-tag .nm { font-size: 7.5pt; color: #444; max-width: 70mm; line-height: 1.25; }
+@page { size: A4; margin: 10mm; }
+
 </style>
 </head>
 <body>
@@ -5002,6 +5072,7 @@ const TABLE_KEYS = {
   Settings: 'key', Users: 'staff_id', Products: 'id', Quotes: 'quote_no', Edits: 'edit_id', Flags: 'flag_id', Activity: 'activity_id',
   Visits: 'visit_id', Attendance: 'att_id', DeleteRequests: 'req_id',
   Stock: 'stock_id', StockMoves: 'move_id',
+  Brands: 'brand_id', QrProducts: 'qp_id', Scans: 'scan_id',
 };
 const DEFAULT_SETTINGS = {
   company_name: 'SANI STEELS PVT LTD', company_tagline: 'Corre Group · Guwahati, Assam',
@@ -6057,6 +6128,13 @@ const ROUTES = {
   deskreports: { title: 'Footfall reports', icon: 'chart', group: 'reception', deps: ['Visits', 'Settings'], desk: true },
   deskdeletes: { title: 'Delete requests', icon: 'shield', group: 'reception', deps: ['DeleteRequests', 'Visits'], desk: true },
   desksetup: { title: 'Reception setup', icon: 'gear', group: 'reception', deps: ['Settings'], desk: true, recadmin: true },
+
+  /* ---- The QR workshop. Reception tags the showroom; the admin watches.
+     `desk: true` keeps the sales floor out, exactly as the guest desk does. ---- */
+  qrbrands: { title: 'Brands', icon: 'tag', group: 'qr code', deps: ['Brands'], desk: true },
+  qrproducts: { title: 'Products', icon: 'box', group: 'qr code', deps: ['QrProducts', 'Brands', 'Products'], desk: true },
+  qruploads: { title: 'Uploads', icon: 'camera', group: 'qr code', deps: ['Scans', 'Brands'], desk: true },
+  qrcodes: { title: 'QR Code', icon: 'qr', group: 'qr code', deps: ['QrProducts', 'Brands'], desk: true },
 };
 const PAGES = {};        // page name → { render(el, arg), onData?(changed), onLeave?() }
 
@@ -6068,6 +6146,7 @@ const SECTIONS = [
   { id: 'quotations', title: 'Quotations', icon: 'plusdoc' },
   { id: 'catalogue', title: 'Catalogue', icon: 'box' },
   { id: 'reception', title: 'Reception', icon: 'users' },
+  { id: 'qr code', title: 'QR Code', icon: 'qr' },
   { id: 'reports', title: 'Reports', icon: 'chart' },
   { id: 'team', title: 'Team', icon: 'shield' },
 ];
@@ -7491,6 +7570,10 @@ const FEATURE_WORDS = {
   deskreports: 'footfall report visitor report conversion desk analytics guests per day',
   deskdeletes: 'delete request deletion remove entry approval',
   desksetup: 'reception setup desk setup welcome screen branches gifts sources lists roster',
+  qrbrands: 'qr brands brand list make brand new brand tiles sanitary',
+  qrproducts: 'qr products product list item code price tag search filter csv export import',
+  qruploads: 'qr uploads scan price tag photo camera ai gemini read tag',
+  qrcodes: 'qr code generate print tags a4 sheet download pdf sticker label',
 };
 
 function dashPinsKey() { return `dash-pins:${(S.me && S.me.staff_id) || 'anon'}`; }
@@ -8113,7 +8196,7 @@ function sanitaryResults(q, only, brandId) {
         <div class="jkq-main">
           <div class="r-name">${brandTag(p.brand)}<span class="ellipsis">${p.design}</span></div>
           <div class="r-meta">${p.series || 'Sanitaryware'}</div>
-          <div class="r-meta mono">${p.id}${p.alias ? ` · ${p.alias}` : ''}</div>
+          <div class="r-meta mono">${p.id}</div>
         </div>
         <div class="jkq-buy">
           <div class="jkq-rate"><b>${inr(p.mop_box)}</b><span>/pc · ${p.rate_label}${p.dp_box ? h` · floor ${inr(p.dp_box, { dec: 0 })}` : ''}</span></div>
@@ -8653,7 +8736,7 @@ function lineEditor(n, focusRate) {
         <label class="field" id="le-wbp"><span>Wastage %</span><input class="input" name="wbp" inputmode="decimal" value="${l.wbp / 100}"></label>`}
         <label class="field"><span>Discount %</span><input class="input" name="disc" inputmode="decimal" value="${l.disc_bp / 100}"></label>
       </div>
-      ${piece ? h`<div class="small muted">${p.brand}${p.series ? ' · ' + p.series : ''} · code ${p.id}${p.alias ? ' · ' + p.alias : ''}</div>` : ''}
+      ${piece ? h`<div class="small muted">${p.brand}${p.series ? ' · ' + p.series : ''} · code ${p.id}</div>` : ''}
       ${piece && p.rates ? h`<div class="col" style="gap:6px">
         ${jkBasisField(p.brand, p.rate_basis, 'le-basis', p)}
         <div class="small muted" id="le-basis-line">${jkRateLine(p)}</div></div>` : ''}
@@ -10478,7 +10561,7 @@ function quotePrintHtml(q, doc, mode) {
         return h`<tr class="${mark ? 'ed' : ''}"><td>${i + 1}</td>
           <td><b>${l.room}</b> — ${l.p.design} ${mark ? h`<span class="edtag">★ RATE EDITED</span>` : ''}<br>
             ${isPiece(l.p)
-              ? h`<span style="color:#555">${l.p.brand}${l.p.series ? ` ${l.p.series}` : ''}${l.p.size ? ` · ${l.p.size}` : ''} · code ${l.p.id}${internal && l.p.rate_label ? ` · on ${l.p.rate_label}` : ''}</span>`
+              ? h`<span style="color:#555">${l.p.brand}${l.p.series ? ` ${l.p.series}` : ''}${l.p.size ? ` · ${l.p.size}` : ''} · code ${l.p.id}${l.p.brand === 'KOHLER' && l.p.alias ? ` · ${l.p.alias}` : ''}${internal && l.p.rate_label ? ` · on ${l.p.rate_label}` : ''}</span>`
               : h`<span style="color:#555">${l.p.brand} ${l.p.series} · ${l.p.size} mm${l.p.pcs ? ` · ${l.p.pcs} pc/box` : ''} · ${sqftText(l.p.sqft)} sq.ft/box${l.wbp ? ` · incl. ${pctText(l.wbp)} wastage` : ''}</span>`}</td>
           ${hasTiles ? h`<td class="n">${isPiece(l.p) ? '—' : sqftText(c.area)}</td>` : ''}
           <td class="n">${c.boxes}${isPiece(l.p)
@@ -13746,7 +13829,7 @@ async function jkPaint() {
                   : h`<label class="jk-up" title="Add a photo">${icon('upload')}
                         <input type="file" accept="image/*" hidden data-chg="jk-photo" data-k="${key}"></label>`}</td>
         <td><b>${p.design}</b><div class="small muted">${p.series || p.brand}</div>
-          <div class="small muted">${p.id}${p.alias ? ` · ${p.alias}` : ''}</div>
+          <div class="small muted">${p.id}</div>
           ${p.delisted ? h`<div class="small"><span class="warn-t">not on the 2026 list</span></div>` : ''}</td>
         <td class="n"><b>${inr(p.mop_box)}</b><div class="small muted">${p.rate_label}/pc${
           jkOffText(p.rates, p.mop_box) ? ` · ${jkOffText(p.rates, p.mop_box)}` : ''}</div>
@@ -13784,7 +13867,7 @@ function jkAddModal(p0, done) {
     title: p.design, size: 'narrow jk-modal',
     body: h`<div class="grid g-1">
       <div class="row" style="gap:8px;flex-wrap:wrap">${brandTag(p.brand)}${p.series ? h`<span class="badge">${p.series}</span>` : ''}</div>
-      <div class="small muted">Code ${p.id}${p.alias ? h` · ${p.alias}` : ''}</div>
+      <div class="small muted">Code ${p.id}</div>
       <label class="field"><span>Where is it going?</span>
         <input class="input" id="jk-room" placeholder="Master bath, Guest toilet…" value="${JK_STATE.lastRoom || ''}"></label>
       <label class="field"><span>How many pieces?</span>
@@ -15498,6 +15581,936 @@ for (const evt of ['click', 'change']) {
     return out;
   };
 })();
+/* ---- 82-qr.js ---- */
+/* ==================================================================
+   The QR workshop.
+
+   Reception names a brand, photographs the price tags on the shelf,
+   Gemini reads the code and the price off each one, a person checks
+   it, and a sheet of tags comes out of the printer. A salesperson
+   then scans a tag and the product is on the quotation.
+
+   The encoder below is written out rather than pulled in: the app
+   shell is one file the service worker caches, and a CDN would break
+   it offline. It is byte mode, versions 1-10, level H, checked
+   against a reference implementation module for module.
+   ================================================================== */
+
+if (!ICONS.tag) ICONS.tag = '<path d="M3 11V4a1 1 0 0 1 1-1h7l9 9-8 8z"/><circle cx="7.5" cy="7.5" r="1.4"/>';
+if (!ICONS.camera) ICONS.camera = '<path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/>';
+if (!ICONS.qr) ICONS.qr = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h2M20 14h1"/>';
+if (!ICONS.printer) ICONS.printer = '<path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="7" rx="2"/><path d="M6 14h12v7H6z"/>';
+
+/* ================================================================== 1. encoder */
+const QR = (function () {
+  const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+  (function () { let x = 1; for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } for (let j = 255; j < 512; j++) EXP[j] = EXP[j - 255]; })();
+  const mul = (a, b) => (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]];
+  function genPoly(n) { let p = [1]; for (let i = 0; i < n; i++) { const q = p.slice(); q.push(0); for (let j = 0; j < p.length; j++) q[j + 1] ^= mul(p[j], EXP[i]); p = q; } return p; }
+  function ecc(data, n) {
+    const g = genPoly(n), res = new Array(n).fill(0);
+    for (let i = 0; i < data.length; i++) {
+      const f = data[i] ^ res[0]; res.shift(); res.push(0);
+      if (f) for (let j = 0; j < n; j++) res[j] ^= mul(g[j + 1], f);
+    }
+    return res;
+  }
+  const RS = {
+    1:{L:[7,1,19,0,0],M:[10,1,16,0,0],Q:[13,1,13,0,0],H:[17,1,9,0,0]},
+    2:{L:[10,1,34,0,0],M:[16,1,28,0,0],Q:[22,1,22,0,0],H:[28,1,16,0,0]},
+    3:{L:[15,1,55,0,0],M:[26,1,44,0,0],Q:[18,2,17,0,0],H:[22,2,13,0,0]},
+    4:{L:[20,1,80,0,0],M:[18,2,32,0,0],Q:[26,2,24,0,0],H:[16,4,9,0,0]},
+    5:{L:[26,1,108,0,0],M:[24,2,43,0,0],Q:[18,2,15,2,16],H:[22,2,11,2,12]},
+    6:{L:[18,2,68,0,0],M:[16,4,27,0,0],Q:[24,4,19,0,0],H:[28,4,15,0,0]},
+    7:{L:[20,2,78,0,0],M:[18,4,31,0,0],Q:[18,2,14,4,15],H:[26,4,13,1,14]},
+    8:{L:[24,2,97,0,0],M:[22,2,38,2,39],Q:[22,4,18,2,19],H:[26,4,14,2,15]},
+    9:{L:[30,2,116,0,0],M:[22,3,36,2,37],Q:[20,4,16,4,17],H:[24,4,12,4,13]},
+    10:{L:[18,2,68,2,69],M:[26,4,43,1,44],Q:[24,6,19,2,20],H:[28,6,15,2,16]},
+  };
+  const ALIGN = {1:[],2:[6,18],3:[6,22],4:[6,26],5:[6,30],6:[6,34],7:[6,22,38],8:[6,24,42],9:[6,26,46],10:[6,28,50]};
+  const ECB = { L:1, M:0, Q:3, H:2 };
+  const cap = (v, l) => { const r = RS[v][l]; return r[1] * r[2] + r[3] * r[4]; };
+  function bch15(v) { let d = v << 10; for (let i = 4; i >= 0; i--) if (d & (1 << (i + 10))) d ^= 0x537 << i; return ((v << 10) | d) ^ 0x5412; }
+  function bch18(v) { let d = v << 12; for (let i = 5; i >= 0; i--) if (d & (1 << (i + 12))) d ^= 0x1f25 << i; return (v << 12) | d; }
+  function maskFn(m, r, c) {
+    switch (m) {
+      case 0: return (r + c) % 2 === 0;
+      case 1: return r % 2 === 0;
+      case 2: return c % 3 === 0;
+      case 3: return (r + c) % 3 === 0;
+      case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+      case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+      case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+      default: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+    }
+  }
+  function penalty(t, size) {
+    let score = 0, dark = 0, i, j, run;
+    for (i = 0; i < size; i++) {
+      run = 1;
+      for (j = 1; j < size; j++) { if (t[i][j] === t[i][j - 1]) run++; else { if (run >= 5) score += 3 + run - 5; run = 1; } }
+      if (run >= 5) score += 3 + run - 5;
+      run = 1;
+      for (j = 1; j < size; j++) { if (t[j][i] === t[j - 1][i]) run++; else { if (run >= 5) score += 3 + run - 5; run = 1; } }
+      if (run >= 5) score += 3 + run - 5;
+    }
+    for (i = 0; i < size - 1; i++) for (j = 0; j < size - 1; j++) {
+      const a = t[i][j];
+      if (a === t[i][j + 1] && a === t[i + 1][j] && a === t[i + 1][j + 1]) score += 3;
+    }
+    const pat = [1,0,1,1,1,0,1,0,0,0,0];
+    const hits = (arr) => {
+      let c = 0;
+      for (let k = 0; k + 11 <= arr.length; k++) {
+        let f = true, b = true;
+        for (let z = 0; z < 11; z++) { if (arr[k + z] !== pat[z]) f = false; if (arr[k + z] !== pat[10 - z]) b = false; }
+        if (f) c++; if (b) c++;
+      }
+      return c;
+    };
+    for (i = 0; i < size; i++) {
+      score += 40 * hits(t[i]);
+      const col = []; for (j = 0; j < size; j++) col.push(t[j][i]);
+      score += 40 * hits(col);
+    }
+    for (i = 0; i < size; i++) for (j = 0; j < size; j++) if (t[i][j]) dark++;
+    return score + Math.floor(Math.abs(dark * 100 / (size * size) - 50) / 5) * 10;
+  }
+  function writeFormat(t, size, lvl, mk) {
+    const f = bch15((ECB[lvl] << 3) | mk);
+    for (let i = 0; i < 15; i++) {
+      const b = (f >> i) & 1;
+      if (i < 6) t[i][8] = b; else if (i < 8) t[i + 1][8] = b;
+      else if (i === 8) t[8][7] = b; else t[8][14 - i] = b;
+      if (i < 8) t[8][size - 1 - i] = b; else t[size - 15 + i][8] = b;
+    }
+    t[size - 8][8] = 1;
+  }
+  function matrix(text, lvl) {
+    lvl = lvl || 'H';
+    const bytes = [];
+    for (let i = 0; i < text.length; i++) {
+      const cp = text.charCodeAt(i);
+      if (cp < 0x80) bytes.push(cp);
+      else if (cp < 0x800) bytes.push(0xc0 | (cp >> 6), 0x80 | (cp & 63));
+      else bytes.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+    }
+    let ver = 1;
+    while (ver <= 10) { const lb = ver < 10 ? 8 : 16; if (4 + lb + bytes.length * 8 <= cap(ver, lvl) * 8) break; ver++; }
+    if (ver > 10) throw new Error('code too long');
+    const bits = [];
+    const push = (v, n) => { for (let k = n - 1; k >= 0; k--) bits.push((v >> k) & 1); };
+    push(4, 4); push(bytes.length, ver < 10 ? 8 : 16);
+    bytes.forEach((b) => push(b, 8));
+    const total = cap(ver, lvl) * 8;
+    for (let i = 0; i < 4 && bits.length < total; i++) bits.push(0);
+    while (bits.length % 8) bits.push(0);
+    const pads = [0xec, 0x11]; let p = 0;
+    while (bits.length < total) push(pads[p++ % 2], 8);
+    const dcw = [];
+    for (let i = 0; i < bits.length; i += 8) { let b = 0; for (let k = 0; k < 8; k++) b = (b << 1) | bits[i + k]; dcw.push(b); }
+    const r = RS[ver][lvl], ecLen = r[0], blocks = [], ecs = [];
+    let pos = 0, n;
+    for (n = 0; n < r[1]; n++) { const d = dcw.slice(pos, pos + r[2]); pos += r[2]; blocks.push(d); ecs.push(ecc(d, ecLen)); }
+    for (n = 0; n < r[3]; n++) { const d = dcw.slice(pos, pos + r[4]); pos += r[4]; blocks.push(d); ecs.push(ecc(d, ecLen)); }
+    const out = [], maxD = Math.max(r[2], r[4]);
+    for (let i = 0; i < maxD; i++) for (n = 0; n < blocks.length; n++) if (i < blocks[n].length) out.push(blocks[n][i]);
+    for (let i = 0; i < ecLen; i++) for (n = 0; n < ecs.length; n++) out.push(ecs[n][i]);
+
+    const size = 17 + ver * 4, m = [], used = [];
+    for (let i = 0; i < size; i++) { m.push(new Array(size).fill(0)); used.push(new Array(size).fill(0)); }
+    const set = (rr, cc, v) => { m[rr][cc] = v ? 1 : 0; used[rr][cc] = 1; };
+    const finder = (rr, cc) => {
+      for (let a = -1; a <= 7; a++) for (let b = -1; b <= 7; b++) {
+        const y = rr + a, x = cc + b;
+        if (y < 0 || y >= size || x < 0 || x >= size) continue;
+        set(y, x, (a >= 0 && a <= 6 && (b === 0 || b === 6)) || (b >= 0 && b <= 6 && (a === 0 || a === 6)) || (a >= 2 && a <= 4 && b >= 2 && b <= 4));
+      }
+    };
+    finder(0, 0); finder(0, size - 7); finder(size - 7, 0);
+    for (let i = 8; i < size - 8; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    const ap = ALIGN[ver];
+    for (let i = 0; i < ap.length; i++) for (let j = 0; j < ap.length; j++) {
+      const ay = ap[i], ax = ap[j];
+      if ((ay <= 7 && ax <= 7) || (ay <= 7 && ax >= size - 8) || (ay >= size - 8 && ax <= 7)) continue;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ay + dy, ax + dx, Math.max(Math.abs(dy), Math.abs(dx)) !== 1);
+    }
+    set(size - 8, 8, 1);
+    for (let i = 0; i <= 8; i++) { used[8][i] = 1; used[i][8] = 1; }
+    for (let i = 0; i < 8; i++) { used[8][size - 1 - i] = 1; used[size - 1 - i][8] = 1; }
+    if (ver >= 7) for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) { used[i][size - 11 + j] = 1; used[size - 11 + j][i] = 1; }
+    let bi = 0, up = true;
+    for (let col = size - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (let t = 0; t < size; t++) {
+        const row = up ? size - 1 - t : t;
+        for (let sdx = 0; sdx < 2; sdx++) {
+          const cx = col - sdx;
+          if (used[row][cx]) continue;
+          let bit = 0;
+          if (bi < out.length * 8) bit = (out[bi >> 3] >> (7 - (bi & 7))) & 1;
+          bi++; m[row][cx] = bit;
+        }
+      }
+      up = !up;
+    }
+    let best = null, bestScore = Infinity;
+    for (let mk = 0; mk < 8; mk++) {
+      const t = m.map((rw) => rw.slice());
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!used[y][x] && maskFn(mk, y, x)) t[y][x] ^= 1;
+      writeFormat(t, size, lvl, mk);
+      const sc = penalty(t, size);
+      if (sc < bestScore) { bestScore = sc; best = t; }
+    }
+    if (ver >= 7) {
+      const v = bch18(ver);
+      for (let i = 0; i < 18; i++) { const b = (v >> i) & 1, a = Math.floor(i / 3), c = i % 3; best[a][size - 11 + c] = b; best[size - 11 + c][a] = b; }
+    }
+    return best;
+  }
+  /** One path per code, so a printer sends a handful of vectors rather than
+      hundreds of rects. The quiet zone is 4 modules, which is the margin most
+      homemade sheets forget and most failed scans are caused by. */
+  function svg(text, px) {
+    const m = matrix(text, 'H'), n = m.length, q = 4, dim = n + q * 2;
+    let d = '';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) d += 'M' + (c + q) + ' ' + (r + q) + 'h1v1h-1z';
+    return '<svg viewBox="0 0 ' + dim + ' ' + dim + '" width="' + (px || 128) + '" height="' + (px || 128) + '" shape-rendering="crispEdges" role="img" aria-label="QR code">' +
+      '<rect width="' + dim + '" height="' + dim + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+  }
+  return { matrix, svg };
+})();
+
+/* ================================================================== 2. data */
+const QR_BRAND_KINDS = ['tiles', 'sanitaryware', 'fittings', 'other'];
+function qrBrands() {
+  return [...S.t.Brands.values()].filter((b) => b.active !== 'no')
+    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+}
+function qrBrandById(id) { return S.t.Brands.get(id) || null; }
+function qrProducts() {
+  return [...S.t.QrProducts.values()].filter((p) => p.status !== 'removed');
+}
+function qrMayEdit() { return isReception() || isAdmin(); }
+
+/** Everything the list screens filter on, in one place so Products and the QR
+    screen cannot drift apart. */
+function qrFilter(rows, st) {
+  const q = normalise(st.q || '');
+  return rows.filter((p) => {
+    if (st.brand && p.brand_id !== st.brand) return false;
+    if (st.src && p.source !== st.src) return false;
+    if (st.tagged === 'yes' && !p.qr_at) return false;
+    if (st.tagged === 'no' && p.qr_at) return false;
+    if (!q) return true;
+    return normalise([p.code, p.name, p.item_code, p.series, p.size, p.brand_code].join(' ')).includes(q);
+  });
+}
+
+/* ================================================================== 3. brands */
+PAGES.qrbrands = {
+  render(el) {
+    const rows = [...S.t.Brands.values()].sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const counts = {};
+    qrProducts().forEach((p) => { counts[p.brand_id] = (counts[p.brand_id] || 0) + 1; });
+    setHtml(el, h`
+      <div class="row between wrap" style="margin-bottom:14px">
+        <div><h2 style="font-size:19px">Brands</h2>
+          <div class="muted small">A brand first, then its products. The three letters become the start of every code printed for it.</div></div>
+        ${qrMayEdit() ? h`<button class="btn primary" data-act="qr-brand-new">${icon('plus')} New brand</button>` : ''}
+      </div>
+      ${rows.length ? h`<div class="card"><div class="card-b flush"><table class="tbl">
+        <thead><tr><th>Code</th><th>Brand</th><th>Kind</th><th class="n">Products</th><th>Status</th><th></th></tr></thead>
+        <tbody>${rows.map((b) => h`<tr>
+          <td><span class="mono" style="font-weight:700;color:var(--qr-blue)">${b.code || '—'}</span></td>
+          <td><b>${b.name}</b>${b.note ? h`<div class="small muted">${b.note}</div>` : ''}</td>
+          <td class="small">${b.kind || '—'}</td>
+          <td class="n">${numText(counts[b.brand_id] || 0)}</td>
+          <td>${b.active === 'no' ? h`<span class="badge">Off</span>` : h`<span class="badge good">Active</span>`}</td>
+          <td class="n">${qrMayEdit() ? h`<button class="btn sm ghost" data-act="qr-brand-edit" data-id="${b.brand_id}">${icon('edit')}</button>` : ''}</td>
+        </tr>`)}</tbody></table></div></div>`
+        : h`<div class="empty">${icon('tag')}<p>No brands yet. Add the first one to start tagging the showroom.</p></div>`}
+    `);
+  },
+};
+
+function qrBrandForm(b) {
+  const edit = !!b;
+  openModal({
+    title: edit ? 'Edit brand' : 'New brand',
+    size: 'narrow',
+    body: h`<div class="col" style="gap:12px">
+      <label class="field"><span>Brand name</span><input class="input" id="qb-name" value="${(b && b.name) || ''}" placeholder="Pyramid"></label>
+      <label class="field"><span>Code${edit ? ' (fixed once set)' : ' — leave blank and one is worked out'}</span>
+        <input class="input mono" id="qb-code" maxlength="3" value="${(b && b.code) || ''}" placeholder="PYD" ${edit && b.code ? 'readonly' : ''}></label>
+      <label class="field"><span>Kind</span><select class="input" id="qb-kind">
+        ${QR_BRAND_KINDS.map((k) => h`<option value="${k}" ${b && b.kind === k ? 'selected' : ''}>${k}</option>`)}
+      </select></label>
+      <label class="field"><span>Note</span><input class="input" id="qb-note" value="${(b && b.note) || ''}" placeholder="optional"></label>
+      ${edit ? h`<label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="qb-active" ${b.active !== 'no' ? 'checked' : ''}><span>Active</span></label>` : ''}
+    </div>`,
+    foot: h`<button class="btn" data-x="cancel">Cancel</button><button class="btn primary" data-x="save">${edit ? 'Save' : 'Create'}</button>`,
+    onMount(m) {
+      m.el.querySelector('[data-x="cancel"]').onclick = m.close;
+      const btn = m.el.querySelector('[data-x="save"]');
+      btn.onclick = async () => {
+        const name = m.el.querySelector('#qb-name').value.trim();
+        if (!name) { toast('Give the brand a name.', 'warn'); return; }
+        const item = {
+          brand_id: edit ? b.brand_id : '',
+          name,
+          code: m.el.querySelector('#qb-code').value.trim().toUpperCase(),
+          kind: m.el.querySelector('#qb-kind').value,
+          note: m.el.querySelector('#qb-note').value.trim(),
+        };
+        if (edit) item.active = m.el.querySelector('#qb-active').checked;
+        btn.disabled = true; setHtml(btn, h`<span class="spin"></span> Saving`);
+        try {
+          await write('saveBrand', { item }, { label: 'brand' });
+          toast(edit ? 'Brand saved.' : 'Brand created.', 'good');
+          m.close(); renderPage();
+        } catch (e) {
+          btn.disabled = false; setHtml(btn, h`${edit ? 'Save' : 'Create'}`);
+          toast(e.message || 'That did not save.', 'bad');
+        }
+      };
+    },
+  });
+}
+ACT['qr-brand-new'] = () => qrBrandForm(null);
+ACT['qr-brand-edit'] = (el) => qrBrandForm(qrBrandById(el.dataset.id));
+
+/* ================================================================== 4. products */
+PAGE_STATE.qrproducts = PAGE_STATE.qrproducts || { q: '', brand: '', src: '', tagged: '' };
+
+PAGES.qrproducts = {
+  render(el) {
+    const st = PAGE_STATE.qrproducts;
+    const brands = qrBrands();
+    const all = qrProducts();
+    const rows = qrFilter(all, st).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+    setHtml(el, h`
+      <div class="row between wrap" style="margin-bottom:14px">
+        <div><h2 style="font-size:19px">Products</h2>
+          <div class="muted small">${numText(rows.length)} of ${numText(all.length)} · every one carries the code that goes under its QR square</div></div>
+        <div class="row" style="gap:8px">
+          <button class="btn" data-act="qr-csv-out">${icon('download')} CSV</button>
+          ${qrMayEdit() ? h`<button class="btn" data-act="qr-pull-catalogue">${icon('search')} From price list</button>` : ''}
+          ${qrMayEdit() ? h`<button class="btn primary" data-act="qr-prod-new">${icon('plus')} Add product</button>` : ''}
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px"><div class="card-b">
+        <div class="row wrap" style="gap:10px">
+          <label class="top-search" style="flex:1 1 260px;margin:0">${icon('search', 'sm')}
+            <input id="qp-q" type="search" placeholder="Code, name, item code, series…" value="${st.q}" data-inp="qp-q" autocomplete="off"></label>
+          <select class="input" style="flex:0 0 190px" data-chg="qp-brand">
+            <option value="">All brands</option>
+            ${brands.map((b) => h`<option value="${b.brand_id}" ${st.brand === b.brand_id ? 'selected' : ''}>${b.name}</option>`)}
+          </select>
+          <select class="input" style="flex:0 0 160px" data-chg="qp-src">
+            <option value="">Any source</option>
+            ${['tag', 'typed', 'catalogue'].map((k) => h`<option value="${k}" ${st.src === k ? 'selected' : ''}>${k}</option>`)}
+          </select>
+          <select class="input" style="flex:0 0 160px" data-chg="qp-tagged">
+            <option value="">Printed or not</option>
+            <option value="yes" ${st.tagged === 'yes' ? 'selected' : ''}>Printed</option>
+            <option value="no" ${st.tagged === 'no' ? 'selected' : ''}>Not printed</option>
+          </select>
+        </div>
+      </div></div>
+
+      ${rows.length ? h`<div class="card"><div class="card-b flush"><table class="tbl">
+        <thead><tr><th>Code</th><th>Product</th><th>Brand</th><th class="n">Price</th><th>Source</th><th>Tag</th><th></th></tr></thead>
+        <tbody>${rows.slice(0, 400).map((p) => h`<tr>
+          <td><span class="mono" style="font-weight:700">${p.code}</span>
+            <div class="small muted mono" title="internal id">${p.qp_id}</div></td>
+          <td><b>${p.name}</b>${p.item_code ? h`<div class="small muted">item ${p.item_code}</div>` : ''}</td>
+          <td class="small">${p.brand_code || '—'}</td>
+          <td class="n">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}<div class="small muted">/${p.unit || 'pc'}</div></td>
+          <td class="small">${p.source || 'typed'}</td>
+          <td>${p.qr_at ? h`<span class="badge good">${icon('check', 'sm')}</span>` : h`<span class="badge">—</span>`}</td>
+          <td class="n">${qrMayEdit() ? h`<button class="btn sm ghost" data-act="qr-prod-edit" data-id="${p.qp_id}">${icon('edit')}</button>` : ''}</td>
+        </tr>`)}</tbody></table></div>
+        ${rows.length > 400 ? h`<div class="card-f"><span class="small muted">Showing the first 400. Narrow the search to see the rest.</span></div>` : ''}
+      </div>`
+        : h`<div class="empty">${icon('box')}<p>${all.length ? 'Nothing matches those filters.' : 'No products yet. Photograph a price tag in Uploads, or add one by hand.'}</p></div>`}
+    `);
+  },
+};
+
+INP['qp-q'] = debounce((el) => { PAGE_STATE.qrproducts.q = el.value; if (UI.page === 'qrproducts') { renderPage(); const i = $('#qp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }, 250);
+CHG['qp-brand'] = (el) => { PAGE_STATE.qrproducts.brand = el.value; renderPage(); };
+CHG['qp-src'] = (el) => { PAGE_STATE.qrproducts.src = el.value; renderPage(); };
+CHG['qp-tagged'] = (el) => { PAGE_STATE.qrproducts.tagged = el.value; renderPage(); };
+
+function qrProductForm(p, preset) {
+  const edit = !!p;
+  const brands = qrBrands();
+  const d = p || preset || {};
+  openModal({
+    title: edit ? 'Edit product' : 'Add product',
+    size: 'narrow',
+    body: h`<div class="col" style="gap:12px">
+      ${edit ? h`<div class="banner info">${icon('tag')}<div class="grow">Code <b class="mono">${p.code}</b> — fixed, because tags carrying it may already be on a shelf.</div></div>` : ''}
+      <label class="field"><span>Brand</span><select class="input" id="qp-brand-f">
+        <option value="">—</option>
+        ${brands.map((b) => h`<option value="${b.brand_id}" ${d.brand_id === b.brand_id ? 'selected' : ''}>${b.name} (${b.code})</option>`)}
+      </select></label>
+      <label class="field"><span>Product name</span><input class="input" id="qp-name" value="${d.name || ''}"></label>
+      <div class="row" style="gap:10px">
+        <label class="field grow"><span>Item code on the tag</span><input class="input mono" id="qp-item" value="${d.item_code || ''}"></label>
+        <label class="field" style="flex:0 0 120px"><span>Price</span><input class="input" id="qp-price" inputmode="decimal" value="${d.price || ''}"></label>
+        <label class="field" style="flex:0 0 100px"><span>Per</span><select class="input" id="qp-unit">
+          ${['pc', 'box', 'sqft'].map((u) => h`<option value="${u}" ${(d.unit || 'pc') === u ? 'selected' : ''}>${u}</option>`)}
+        </select></label>
+      </div>
+      <div class="row" style="gap:10px">
+        <label class="field grow"><span>Series</span><input class="input" id="qp-series" value="${d.series || ''}"></label>
+        <label class="field" style="flex:0 0 130px"><span>Size</span><input class="input" id="qp-size" value="${d.size || ''}"></label>
+      </div>
+    </div>`,
+    foot: h`${edit && (isRecAdmin() || isAdmin()) ? h`<button class="btn danger" data-x="del">Remove</button>` : ''}
+      <span class="grow"></span><button class="btn" data-x="cancel">Cancel</button><button class="btn primary" data-x="save">Save</button>`,
+    onMount(m) {
+      m.el.querySelector('[data-x="cancel"]').onclick = m.close;
+      const del = m.el.querySelector('[data-x="del"]');
+      if (del) del.onclick = async () => {
+        if (!(await confirmBox('Remove product', 'It stops appearing in the list. Tags already printed keep working until you throw them away.', { ok: 'Remove', danger: true }))) return;
+        try { await write('deleteQrProduct', { qp_id: p.qp_id }); toast('Removed.'); m.close(); renderPage(); }
+        catch (e) { toast(e.message || 'That did not remove.', 'bad'); }
+      };
+      const btn = m.el.querySelector('[data-x="save"]');
+      btn.onclick = async () => {
+        const name = m.el.querySelector('#qp-name').value.trim();
+        if (!name) { toast('Give the product a name.', 'warn'); return; }
+        const bid = m.el.querySelector('#qp-brand-f').value;
+        const b = qrBrandById(bid);
+        const item = {
+          qp_id: edit ? p.qp_id : '',
+          brand_id: bid, brand_code: (b && b.code) || '',
+          name,
+          item_code: m.el.querySelector('#qp-item').value.trim(),
+          price: Number(m.el.querySelector('#qp-price').value) || 0,
+          unit: m.el.querySelector('#qp-unit').value,
+          series: m.el.querySelector('#qp-series').value.trim(),
+          size: m.el.querySelector('#qp-size').value.trim(),
+          source: d.source || (edit ? p.source : 'typed'),
+          src_ref: d.src_ref || (edit ? p.src_ref : ''),
+        };
+        btn.disabled = true; setHtml(btn, h`<span class="spin"></span> Saving`);
+        try { await write('saveQrProduct', { item }); toast('Saved.', 'good'); m.close(); renderPage(); }
+        catch (e) { btn.disabled = false; setHtml(btn, h`Save`); toast(e.message || 'That did not save.', 'bad'); }
+      };
+    },
+  });
+}
+ACT['qr-prod-new'] = () => qrProductForm(null, null);
+ACT['qr-prod-edit'] = (el) => qrProductForm(S.t.QrProducts.get(el.dataset.id));
+
+/* ---- pulling an existing catalogue line in, rather than retyping it ---- */
+ACT['qr-pull-catalogue'] = () => {
+  const paint = (q) => {
+    const box = $('#qc-list');
+    if (!box) return;
+    const needle = String(q || '').trim();
+    if (needle.length < 2) { setHtml(box, h`<div class="pin-empty">Type at least two letters.</div>`); return; }
+    const out = [];
+    // the Sheet's own price list
+    try {
+      (searchProducts(S.index, needle, { limit: 8 }) || []).forEach((x) => out.push({
+        name: x.p.design, item: x.p.design, series: x.p.series, size: x.p.size,
+        brandName: x.p.brand, price: Math.round((x.p.mop_box || 0) / 100), unit: x.p.basis === 'sqft' ? 'sqft' : (x.p.basis === 'piece' ? 'pc' : 'box'),
+        ref: 'P:' + (x.p.id || x.p.design),
+      }));
+    } catch (e) { /* index not built on this device yet */ }
+    // Jaquar and Kohler, if their lists are loaded
+    try {
+      if (window.JK) ['J', 'K'].forEach((bid) => {
+        (jkSearch(bid, needle, 5) || []).forEach((i) => {
+          const p = jkProduct(bid, i);
+          out.push({ name: p.design, item: p.id, series: p.series, size: p.size, brandName: p.brand,
+            price: Math.round((p.mop_box || 0) / 100), unit: 'pc', ref: p.brand + ':' + p.id });
+        });
+      });
+    } catch (e) { /* sanitary lists not loaded */ }
+    if (!out.length) { setHtml(box, h`<div class="pin-empty">Nothing in the price lists matches that.</div>`); return; }
+    setHtml(box, h`${out.slice(0, 18).map((r, i) => h`<button class="pin-row" data-pick="${i}">
+      ${icon('box')}<span><b>${r.name}</b><br><span class="small muted">${r.brandName}${r.series ? ' · ' + r.series : ''}${r.item ? ' · ' + r.item : ''}</span></span>
+      <span class="g">${r.price ? inr(r.price * 100, { dec: 0 }) : ''}</span></button>`)}`);
+    box.querySelectorAll('[data-pick]').forEach((b) => {
+      b.onclick = () => {
+        const r = out[Number(b.dataset.pick)];
+        const brand = qrBrands().find((x) => String(x.name).toUpperCase() === String(r.brandName).toUpperCase());
+        const back = b.closest('.modal-back');
+        if (back && back.__close) back.__close();
+        qrProductForm(null, {
+          brand_id: brand ? brand.brand_id : '', name: r.name, item_code: r.item,
+          series: r.series, size: r.size, price: r.price, unit: r.unit,
+          source: 'catalogue', src_ref: r.ref,
+        });
+      };
+    });
+  };
+  openModal({
+    title: 'Pull a product from the price lists',
+    size: 'narrow',
+    body: h`<div class="pin-field">${icon('search')}<input id="qc-q" type="text" placeholder="Design, series or item code…" autocomplete="off"></div>
+      <p class="small muted" style="margin:9px 2px 0">Varmora, ICON, Jaquar and Kohler. The line is copied in and given a code of its own, so its tag matches every other tag in the showroom.</p>
+      <div id="qc-list" style="margin-top:10px;max-height:44vh;overflow:auto"></div>`,
+    onMount(m) {
+      paint('');
+      const i = m.el.querySelector('#qc-q');
+      i.addEventListener('input', debounce(() => paint(i.value), 220));
+    },
+  });
+};
+
+/* ---- CSV out ---- */
+ACT['qr-csv-out'] = () => {
+  const rows = qrFilter(qrProducts(), PAGE_STATE.qrproducts);
+  if (!rows.length) { toast('Nothing to export with those filters.', 'warn'); return; }
+  const header = ['qr_code', 'product', 'item_code', 'brand', 'price', 'unit', 'series', 'size', 'source', 'printed_at', 'internal_id'];
+  const body = rows.map((p) => [p.code, p.name, p.item_code, p.brand_code, p.price, p.unit, p.series, p.size, p.source, p.qr_at, p.qp_id]);
+  downloadFile('1click-qr-products-' + ymdOf() + '.csv', toCsv(header, body), 'text/csv;charset=utf-8');
+  toast(numText(rows.length) + ' products exported.', 'good');
+};
+
+/* ================================================================== 5. uploads */
+PAGE_STATE.qruploads = PAGE_STATE.qruploads || { brand: '', found: [], busy: false, shot: '' };
+
+PAGES.qruploads = {
+  render(el) {
+    const st = PAGE_STATE.qruploads;
+    const brands = qrBrands();
+    const recent = [...S.t.Scans.values()].sort((a, b) => String(b.taken_at || '').localeCompare(String(a.taken_at || ''))).slice(0, 8);
+    setHtml(el, h`
+      <div class="row between wrap" style="margin-bottom:14px">
+        <div><h2 style="font-size:19px">Uploads</h2>
+          <div class="muted small">Photograph a price tag. The assistant reads the code and the price; you check it before it is saved.</div></div>
+      </div>
+
+      ${!brands.length ? h`<div class="banner warn">${icon('tag')}<div class="grow"><b>No brands yet.</b> A product needs a brand before it can be given a code.</div>
+        <a class="btn sm warn" href="#/qrbrands">Add a brand</a></div>` : ''}
+
+      <div class="card" style="margin-bottom:14px"><div class="card-b">
+        <div class="row wrap" style="gap:10px;align-items:flex-end">
+          <label class="field" style="flex:1 1 220px"><span>Brand on this shelf</span>
+            <select class="input" data-chg="qu-brand">
+              <option value="">— pick a brand —</option>
+              ${brands.map((b) => h`<option value="${b.brand_id}" ${st.brand === b.brand_id ? 'selected' : ''}>${b.name} (${b.code})</option>`)}
+            </select></label>
+          <div class="row" style="gap:8px">
+            <label class="btn primary" style="cursor:pointer">${icon('camera')} Take a photo
+              <input type="file" accept="image/*" capture="environment" style="display:none" data-chg="qu-shot"></label>
+            <label class="btn" style="cursor:pointer">${icon('upload')} Choose a file
+              <input type="file" accept="image/*" style="display:none" data-chg="qu-shot"></label>
+          </div>
+        </div>
+      </div></div>
+
+      ${st.shot ? h`<div class="card" style="margin-bottom:14px"><div class="card-b">
+        <div class="scan-stage ${st.busy ? 'busy' : ''}" id="qu-stage">
+          ${raw('<img src="' + st.shot + '" alt="the price tag just photographed">')}
+          <div class="scan-grid"></div><div class="scan-line"></div>
+          ${st.busy ? h`<div class="scan-cap"><span class="scan-dots"><i></i><i></i><i></i></span> Reading the tag…</div>` : ''}
+        </div>
+      </div></div>` : ''}
+
+      ${st.found.length ? h`<div class="card" style="margin-bottom:14px">
+        <div class="card-h"><h3>${icon('check')} ${numText(st.found.length)} found</h3>
+          <span class="sub">check each line, then save</span>
+          <div class="tools"><button class="btn sm primary" data-act="qu-save-all">Save all</button></div></div>
+        <div class="card-b flush"><table class="tbl">
+          <thead><tr><th>Item code</th><th>Name</th><th class="n">Price</th><th>Per</th><th></th></tr></thead>
+          <tbody>${st.found.map((r, i) => h`<tr class="ai-row" style="animation-delay:${i * 60}ms">
+            <td><input class="input mono" style="min-width:120px" value="${r.item_code}" data-inp="qu-f" data-i="${i}" data-k="item_code"></td>
+            <td><input class="input" value="${r.name}" data-inp="qu-f" data-i="${i}" data-k="name"></td>
+            <td><input class="input" style="width:100px;text-align:right" value="${r.price || ''}" data-inp="qu-f" data-i="${i}" data-k="price"></td>
+            <td><select class="input" style="width:88px" data-chg="qu-fu" data-i="${i}">
+              ${['pc', 'box', 'sqft'].map((u) => h`<option value="${u}" ${r.unit === u ? 'selected' : ''}>${u}</option>`)}</select></td>
+            <td class="n"><button class="btn sm ghost" data-act="qu-drop" data-i="${i}">${icon('x')}</button></td>
+          </tr>`)}</tbody></table></div></div>` : ''}
+
+      ${recent.length ? h`<div class="card"><div class="card-h"><h3>${icon('history')} Recent scans</h3></div>
+        <div class="card-b flush"><table class="tbl"><thead><tr><th>When</th><th>Brand</th><th class="n">Found</th><th>By</th></tr></thead>
+        <tbody>${recent.map((sc) => h`<tr>
+          <td class="small">${relTime(sc.taken_at)}</td>
+          <td class="small">${(qrBrandById(sc.brand_id) || {}).name || '—'}</td>
+          <td class="n">${numText(sc.items_found || 0)}</td>
+          <td class="small">${sc.created_by_name || ''}</td></tr>`)}</tbody></table></div></div>` : ''}
+    `);
+  },
+};
+
+CHG['qu-brand'] = (el) => { PAGE_STATE.qruploads.brand = el.value; };
+CHG['qu-fu'] = (el) => { PAGE_STATE.qruploads.found[Number(el.dataset.i)].unit = el.value; };
+INP['qu-f'] = (el) => {
+  const r = PAGE_STATE.qruploads.found[Number(el.dataset.i)];
+  if (!r) return;
+  r[el.dataset.k] = el.dataset.k === 'price' ? (Number(el.value) || 0) : el.value;
+};
+ACT['qu-drop'] = (el) => { PAGE_STATE.qruploads.found.splice(Number(el.dataset.i), 1); renderPage(); };
+
+CHG['qu-shot'] = async (el) => {
+  const st = PAGE_STATE.qruploads;
+  const file = el.files && el.files[0];
+  el.value = '';
+  if (!file) return;
+  if (!st.brand) { toast('Pick the brand first, so the codes come out right.', 'warn'); return; }
+
+  /* Shrunk before it leaves the phone: a 12MP photograph is slow to send and
+     no easier for the model to read than a 1600px one. */
+  const dataUrl = await new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(file);
+  });
+  const small = await new Promise((res) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1600, sc = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      res(cv.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => res(dataUrl);
+    img.src = dataUrl;
+  });
+
+  st.shot = small; st.busy = true; st.found = [];
+  renderPage();
+
+  // the brand's own series and codes, so spellings come back matching
+  const hints = [];
+  qrProducts().filter((p) => p.brand_id === st.brand).slice(0, 60).forEach((p) => {
+    if (p.series) hints.push(p.series);
+    if (p.item_code) hints.push(p.item_code);
+  });
+
+  try {
+    const res = await write('scanPriceTag', {
+      image: small.split(',')[1], mime: 'image/jpeg', brand_id: st.brand,
+      hints: [...new Set(hints)].slice(0, 60),
+    });
+    st.busy = false;
+    st.found = (res && res.items) || [];
+    renderPage();
+    if (!st.found.length) toast('Nothing readable on that one. Try again a little closer.', 'warn');
+    else toast(numText(st.found.length) + ' found. Check them before saving.', 'good');
+  } catch (e) {
+    st.busy = false; renderPage();
+    toast(e.message || 'The assistant could not read that.', 'bad');
+  }
+};
+
+ACT['qu-save-all'] = async (el) => {
+  const st = PAGE_STATE.qruploads;
+  const b = qrBrandById(st.brand);
+  if (!st.found.length) return;
+  el.disabled = true; setHtml(el, h`<span class="spin"></span> Saving`);
+  let done = 0;
+  for (const r of st.found) {
+    if (!r.name && !r.item_code) continue;
+    try {
+      await write('saveQrProduct', { item: {
+        brand_id: st.brand, brand_code: (b && b.code) || '',
+        name: r.name || r.item_code, item_code: r.item_code,
+        price: Number(r.price) || 0, unit: r.unit || 'pc',
+        series: r.series || '', size: r.size || '', source: 'tag',
+      } });
+      done++;
+    } catch (e) { /* carry on; the rest should still land */ }
+  }
+  st.found = []; st.shot = '';
+  toast(numText(done) + ' product(s) added.', 'good');
+  renderPage();
+};
+
+/* ================================================================== 6. the tags */
+PAGE_STATE.qrcodes = PAGE_STATE.qrcodes || { q: '', brand: '', tagged: '', pick: {} };
+
+PAGES.qrcodes = {
+  render(el) {
+    const st = PAGE_STATE.qrcodes;
+    const brands = qrBrands();
+    const rows = qrFilter(qrProducts(), st).sort((a, b) => String(a.code || '').localeCompare(String(b.code || '')));
+    const picked = rows.filter((p) => st.pick[p.qp_id]);
+    setHtml(el, h`
+      <div class="row between wrap" style="margin-bottom:14px">
+        <div><h2 style="font-size:19px">QR Code</h2>
+          <div class="muted small">${numText(picked.length)} picked of ${numText(rows.length)} · eight to an A4 page</div></div>
+        <div class="row" style="gap:8px">
+          <button class="btn" data-act="qr-pick-all">${icon('check')} ${picked.length === rows.length && rows.length ? 'Clear' : 'Select all'}</button>
+          <button class="btn primary" data-act="qr-print" ${picked.length ? '' : 'disabled'}>${icon('printer')} Print ${picked.length ? numText(picked.length) : ''}</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px"><div class="card-b">
+        <div class="row wrap" style="gap:10px">
+          <label class="top-search" style="flex:1 1 240px;margin:0">${icon('search', 'sm')}
+            <input id="qr-q" type="search" placeholder="Code, name, item code…" value="${st.q}" data-inp="qr-q" autocomplete="off"></label>
+          <select class="input" style="flex:0 0 190px" data-chg="qr-brand">
+            <option value="">All brands</option>
+            ${brands.map((b) => h`<option value="${b.brand_id}" ${st.brand === b.brand_id ? 'selected' : ''}>${b.name}</option>`)}
+          </select>
+          <select class="input" style="flex:0 0 170px" data-chg="qr-tagged">
+            <option value="">Printed or not</option>
+            <option value="no" ${st.tagged === 'no' ? 'selected' : ''}>Not printed yet</option>
+            <option value="yes" ${st.tagged === 'yes' ? 'selected' : ''}>Already printed</option>
+          </select>
+        </div>
+      </div></div>
+
+      ${rows.length ? h`<div class="qr-wrap">${rows.slice(0, 120).map((p) => h`
+        <div class="qr-cell" data-act="qr-toggle" data-id="${p.qp_id}" role="button" tabindex="0">
+          <input class="pick" type="checkbox" ${st.pick[p.qp_id] ? 'checked' : ''} tabindex="-1">
+          <span class="brandline">1Click Tiles</span>
+          ${raw(QR.svg(p.code, 124))}
+          <span class="pcode">${p.code}</span>
+          <span class="pname">${p.name}</span>
+        </div>`)}</div>
+        ${rows.length > 120 ? h`<p class="small muted" style="margin-top:12px">Showing the first 120. Narrow the filters to reach the rest — printing uses everything you have picked, not just what is on screen.</p>` : ''}`
+        : h`<div class="empty">${icon('qr')}<p>No products match. Add some in Products, or photograph a shelf in Uploads.</p></div>`}
+    `);
+  },
+};
+
+INP['qr-q'] = debounce((el) => { PAGE_STATE.qrcodes.q = el.value; if (UI.page === 'qrcodes') { renderPage(); const i = $('#qr-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }, 250);
+CHG['qr-brand'] = (el) => { PAGE_STATE.qrcodes.brand = el.value; renderPage(); };
+CHG['qr-tagged'] = (el) => { PAGE_STATE.qrcodes.tagged = el.value; renderPage(); };
+ACT['qr-toggle'] = (el) => {
+  const st = PAGE_STATE.qrcodes, id = el.dataset.id;
+  if (st.pick[id]) delete st.pick[id]; else st.pick[id] = 1;
+  const box = el.querySelector('.pick');
+  if (box) box.checked = !!st.pick[id];
+  const n = Object.keys(st.pick).length;
+  const btn = $('[data-act="qr-print"]');
+  if (btn) { btn.disabled = !n; setHtml(btn, h`${icon('printer')} Print ${n ? numText(n) : ''}`); }
+};
+ACT['qr-pick-all'] = () => {
+  const st = PAGE_STATE.qrcodes;
+  const rows = qrFilter(qrProducts(), st);
+  const all = rows.length && rows.every((p) => st.pick[p.qp_id]);
+  st.pick = {};
+  if (!all) rows.forEach((p) => { st.pick[p.qp_id] = 1; });
+  renderPage();
+};
+
+/** The sheet. Rendered into #print-root and handed to the browser, the way
+    every other printed page in this app is — "Save as PDF" in the dialog
+    produces the file. Eight to a page: two across, four down. */
+ACT['qr-print'] = async () => {
+  const st = PAGE_STATE.qrcodes;
+  const rows = qrProducts().filter((p) => st.pick[p.qp_id]).sort((a, b) => String(a.code).localeCompare(String(b.code)));
+  if (!rows.length) return;
+  const pages = [];
+  for (let i = 0; i < rows.length; i += 8) pages.push(rows.slice(i, i + 8));
+  const root = $('#print-root');
+  setHtml(root, h`<div class="qr-sheet">${pages.map((pg) => h`<div class="qr-page"><div class="qr-grid8">
+    ${pg.map((p) => h`<div class="qr-tag">
+      <div class="wm">1Click Tiles</div>
+      ${raw(QR.svg(p.code, 144))}
+      <div class="cd">${p.code}</div>
+      <div class="nm">${p.name}</div>
+    </div>`)}
+    ${new Array(8 - pg.length).fill(0).map(() => h`<div class="qr-tag" style="border-style:none"></div>`)}
+  </div></div>`)}</div>`);
+
+  const title = document.title;
+  document.title = '1Click Tiles QR tags ' + ymdOf();
+  document.body.classList.add('qrsheet');
+  await sleep(60);
+  window.print();
+  setTimeout(() => {
+    document.body.classList.remove('qrsheet');
+    document.title = title;
+    setHtml(root, h``);
+  }, 400);
+
+  try { await write('markQrPrinted', { ids: rows.map((p) => p.qp_id) }); } catch (e) { /* the paper is out either way */ }
+};
+
+/* ================================================================== 7. the glance */
+/* Everyone gets this. What it is allowed to know is decided on the server,
+   per role, before Gemini is called — so a question that reaches for somebody
+   else's figures cannot be answered however it is phrased, because those
+   figures were never sent. The wording below is courtesy, not the fence. */
+let aiState = { on: null, used: 0, limit: 40, model: '' };
+
+async function aiRefresh() {
+  try {
+    const r = await API.call('aiStatus', {}, { timeout: 12000 });
+    aiState = { on: !!r.on, used: r.used || 0, limit: r.limit || 40, model: r.model || '', tail: r.tail || '' };
+  } catch (e) { aiState.on = false; }
+  return aiState;
+}
+
+function aiSuggestions() {
+  if (isReception() && !isAdmin()) {
+    return ['How many guests came in today?', 'Which follow-ups are still open?', 'How many products have a QR code?'];
+  }
+  if (isAdmin()) {
+    return ['How is the month going?', 'Who has quoted the most this month?', 'Where are we giving the most discount?'];
+  }
+  return ['How much have I quoted this month?', 'What was my last quotation?', 'How many quotations have I written?'];
+}
+
+function openAi() {
+  let busy = false;
+  const ask = async (m, q) => {
+    if (busy || !q.trim()) return;
+    busy = true;
+    const log = m.el.querySelector('#ai-log');
+    const inp = m.el.querySelector('#ai-q');
+    inp.value = '';
+    log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row" style="margin:10px 0 4px"><b>${q}</b></div>`));
+    log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row" id="ai-wait" style="color:var(--muted);font-size:13.5px">
+      <span class="scan-dots"><i></i><i></i><i></i></span> thinking…</div>`));
+    log.scrollTop = log.scrollHeight;
+    try {
+      const r = await API.call('askAi', { question: q }, { timeout: 45000 });
+      const w = m.el.querySelector('#ai-wait'); if (w) w.remove();
+      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row" style="font-size:13.5px;line-height:1.55;color:var(--text-2);white-space:pre-wrap">${r.answer}</div>`));
+      aiState.used = r.used || aiState.used + 1;
+      const c = m.el.querySelector('#ai-count');
+      if (c) setHtml(c, h`${aiState.used} of ${aiState.limit} today`);
+    } catch (e) {
+      const w = m.el.querySelector('#ai-wait'); if (w) w.remove();
+      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ai-row small" style="color:var(--critical-text)">${e.message || 'That did not go through.'}</div>`));
+    }
+    log.scrollTop = log.scrollHeight;
+    busy = false;
+  };
+
+  openModal({
+    title: 'Assistant',
+    size: 'narrow',
+    body: h`<div>
+      <div class="row" style="gap:8px;align-items:center;margin-bottom:10px">
+        <span class="lock-chip brandy">${icon('ai', 'sm')}Gemini</span>
+        <span class="small muted" id="ai-count">${aiState.used} of ${aiState.limit} today</span>
+      </div>
+      <div id="ai-log" style="max-height:40vh;overflow:auto;padding:2px"></div>
+      <div id="ai-sugg" class="row wrap" style="gap:7px;margin:12px 0 10px">
+        ${aiSuggestions().map((s) => h`<button class="btn sm ghost" data-s="${s}">${s}</button>`)}
+      </div>
+      <div class="pin-field">${icon('search')}<input id="ai-q" type="text" placeholder="Ask about your own work…" autocomplete="off"></div>
+      <p class="small muted" style="margin:10px 2px 0">It only sees what you can already see on your own screens. ${isAdmin() ? '' : 'Other people’s figures, cost prices and settings are not available to it.'}</p>
+    </div>`,
+    onMount(m) {
+      const inp = m.el.querySelector('#ai-q');
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ask(m, inp.value); } });
+      m.el.querySelectorAll('#ai-sugg [data-s]').forEach((b) => { b.onclick = () => ask(m, b.dataset.s); });
+      setTimeout(() => inp.focus(), 40);
+    },
+  });
+}
+
+/* The AI button in the top bar. Everyone may ask; the heavy tools stay with
+   reception. If no key is set yet, the locked card is what opens. */
+ACT['open-ai'] = async () => {
+  if (aiState.on === null) await aiRefresh();
+  if (!aiState.on) {
+    openModal({
+      title: 'Assistant',
+      size: 'narrow',
+      body: h`<div class="soon-page">
+        <div class="halo">${icon('ai')}</div>
+        <div class="stat-line"><span class="lock-chip soon">${icon('clock')}Not switched on</span></div>
+        <h3>The assistant is not set up yet</h3>
+        <p>${isAdmin() ? 'Add a Gemini key in Settings and it switches on for everybody.' : 'Still on testing by ADMIN.'}</p>
+        <div class="acts">${isAdmin()
+          ? h`<a class="btn primary" href="#/settings">${icon('gear')} Open Settings</a>`
+          : h`<button class="btn primary" data-act="ask-approval" data-feature="ai">${icon('send')} Ask for approval from ADMIN</button>`}</div>
+      </div>`,
+    });
+    return;
+  }
+  openAi();
+};
+
+/* ================================================================== 8. the key */
+/* Typed once by the admin and posted straight to Script Properties. It never
+   goes into Settings, so it is never synced to a phone and never appears in
+   the spreadsheet. Only the last four characters ever come back. */
+ACT['ai-key'] = async () => {
+  if (!isAdmin()) { toast('Only the admin sets this.', 'warn'); return; }
+  const st = await aiRefresh();
+  openModal({
+    title: 'Assistant — Gemini key',
+    size: 'narrow',
+    body: h`<div class="col" style="gap:12px">
+      ${st.on ? h`<div class="banner good">${icon('check')}<div class="grow">A key ending <b class="mono">${st.tail}</b> is set. Model <b>${st.model}</b>.</div></div>`
+        : h`<div class="banner info">${icon('ai')}<div class="grow">No key yet. Get one from Google AI Studio.</div></div>`}
+      <label class="field"><span>Gemini API key</span>
+        <input class="input mono" id="ak-key" type="password" placeholder="${st.on ? 'leave blank to keep the current key' : 'AIza…'}" autocomplete="off"></label>
+      <label class="field"><span>Model</span><input class="input mono" id="ak-model" value="${st.model || 'gemini-flash-latest'}"></label>
+      <p class="small muted" style="margin:0">The key is kept with the Sheet's script, not in the Sheet and not on any phone. It is never shown again — only its last four characters.</p>
+    </div>`,
+    foot: h`${st.on ? h`<button class="btn danger" data-x="clear">Remove key</button>` : ''}
+      <span class="grow"></span><button class="btn" data-x="cancel">Cancel</button><button class="btn primary" data-x="save">Save</button>`,
+    onMount(m) {
+      m.el.querySelector('[data-x="cancel"]').onclick = m.close;
+      const clr = m.el.querySelector('[data-x="clear"]');
+      if (clr) clr.onclick = async () => {
+        if (!(await confirmBox('Remove the key', 'The assistant and tag scanning stop working until a new key is set.', { ok: 'Remove', danger: true }))) return;
+        try { await API.call('setAiKey', { clear: true }, { write: true }); aiState.on = false; toast('Key removed.'); m.close(); renderPage(); }
+        catch (e) { toast(e.message || 'That did not work.', 'bad'); }
+      };
+      const btn = m.el.querySelector('[data-x="save"]');
+      btn.onclick = async () => {
+        const key = m.el.querySelector('#ak-key').value.trim();
+        const model = m.el.querySelector('#ak-model').value.trim();
+        if (!key && !st.on) { toast('Paste the key first.', 'warn'); return; }
+        btn.disabled = true; setHtml(btn, h`<span class="spin"></span> Saving`);
+        try {
+          await API.call('setAiKey', key ? { key, model } : { key: '', model }, { write: true });
+          await aiRefresh();
+          toast('The assistant is switched on.', 'good');
+          m.close(); renderPage();
+        } catch (e) { btn.disabled = false; setHtml(btn, h`Save`); toast(e.message || 'That key was refused.', 'bad'); }
+      };
+    },
+  });
+};
+
+/* ================================================================== 9. scan to quote */
+/* A salesperson points the camera at a tag and the product is on the
+   quotation. The lookup is local: QrProducts has already synced. */
+function qrLookup(code) {
+  const want = String(code || '').trim().toUpperCase();
+  if (!want) return null;
+  return qrProducts().find((p) => String(p.code).toUpperCase() === want) || null;
+}
+ACT['qr-find'] = () => {
+  openModal({
+    title: 'Find by code',
+    size: 'narrow',
+    body: h`<div class="pin-field">${icon('qr')}<input id="qf-code" type="text" placeholder="PYD-4DC-3018" autocomplete="off" style="text-transform:uppercase"></div>
+      <div id="qf-out" style="margin-top:12px"></div>
+      <p class="small muted" style="margin:10px 2px 0">Type the code printed under the square, or scan it with the phone's own camera and paste it here.</p>`,
+    onMount(m) {
+      const inp = m.el.querySelector('#qf-code');
+      const out = m.el.querySelector('#qf-out');
+      const look = () => {
+        const p = qrLookup(inp.value);
+        if (!inp.value.trim()) { setHtml(out, h``); return; }
+        if (!p) { setHtml(out, h`<div class="small muted">No product carries that code.</div>`); return; }
+        setHtml(out, h`<div class="card"><div class="card-b">
+          <b>${p.name}</b>
+          <div class="small muted">${p.brand_code || ''}${p.series ? ' · ' + p.series : ''}${p.item_code ? ' · item ' + p.item_code : ''}</div>
+          <div class="row between" style="margin-top:8px;align-items:center">
+            <b style="font-size:17px">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}</b>
+            <span class="small muted">per ${p.unit || 'pc'}</span></div>
+        </div></div>`);
+      };
+      inp.addEventListener('input', debounce(look, 150));
+      setTimeout(() => inp.focus(), 40);
+    },
+  });
+};
+
 /* ---- 90-main.js ---- */
 /* ==================================================================
    Boot
