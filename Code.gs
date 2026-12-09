@@ -27,7 +27,7 @@ const APP_NAME = '1Click Tiles';
 const API_VERSION = 1;
 // Bump this whenever TABLES changes. It forces setup_ to run once more on an
 // existing Sheet, which is what creates a new tab and appends new columns.
-const SCHEMA_VERSION = '5';
+const SCHEMA_VERSION = '6';
 /* What this script can do, told to the app so it can say plainly when the
    Sheet's script is older than the app on the phone. Raise it whenever a new
    action or a new column is added here. */
@@ -3014,6 +3014,30 @@ function repairTabs() {
 const AI_PROP_KEY = 'GEMINI_API_KEY';
 const AI_PROP_MODEL = 'GEMINI_MODEL';
 const AI_DEFAULT_MODEL = 'gemini-flash-latest';
+/* The second provider. Two keys may be held at once: whichever is chosen
+   answers, and if it is busy the other is tried rather than the question
+   simply failing. "Gemini refused the request (503)" is an overloaded
+   model, not a broken app, and it is the one fault worth surviving. */
+const AI_PROP_CKEY = 'CLAUDE_API_KEY';
+const AI_PROP_CMODEL = 'CLAUDE_MODEL';
+const AI_PROP_PROVIDER = 'AI_PROVIDER';
+const AI_DEFAULT_CMODEL = 'claude-haiku-5-5';
+
+function aiCKey_() {
+  return String(PropertiesService.getScriptProperties().getProperty(AI_PROP_CKEY) || '').trim();
+}
+function aiCModel_() {
+  return String(PropertiesService.getScriptProperties().getProperty(AI_PROP_CMODEL) || '').trim() || AI_DEFAULT_CMODEL;
+}
+/** Which one answers by default. Falls back to whichever key exists. */
+function aiProvider_() {
+  const want = String(PropertiesService.getScriptProperties().getProperty(AI_PROP_PROVIDER) || '').trim();
+  if (want === 'claude' && aiCKey_()) return 'claude';
+  if (want === 'gemini' && aiKey_()) return 'gemini';
+  if (aiCKey_()) return 'claude';
+  if (aiKey_()) return 'gemini';
+  return '';
+}
 /** A glance, not a research tool: enough for a working day, cheap enough
     that the bill never surprises anybody. */
 const AI_DAILY_LIMIT = 40;
@@ -3027,14 +3051,76 @@ function aiModel_() {
 /** Nothing that leaves this file may carry the key, however the failure
     arrived. Borrowed from the phone assistant, which does the same. */
 function aiSafe_(text) {
-  const k = aiKey_();
   let out = String(text == null ? '' : text);
-  if (k) out = out.split(k).join('***');
+  [aiKey_(), aiCKey_()].forEach(function (k) { if (k) out = out.split(k).join('***'); });
   return out.slice(0, 400);
 }
 
 /** One place that talks to Gemini, so the key, the timeout and the
     redaction are written once. `parts` is the Gemini parts array. */
+/** Claude, through Anthropic's messages API. Same shape in and out as
+    geminiCall_, so act_askAi does not care which one answered. The key
+    travels in a header, never in the URL, and never comes back out. */
+function claudeCall_(prompt, opts) {
+  const key = aiCKey_();
+  if (!key) throw fail_('AI_OFF', 'No Claude key is set. The admin adds it in Settings.');
+  const o = opts || {};
+  let resp;
+  try {
+    resp = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({
+        model: aiCModel_(),
+        max_tokens: o.maxTokens || 800,
+        temperature: o.temperature === undefined ? 0 : o.temperature,
+        messages: [{ role: 'user', content: String(prompt) }],
+      }),
+      muteHttpExceptions: true,
+    });
+  } catch (e) {
+    throw fail_('AI_NET', 'Could not reach Claude. ' + aiSafe_(e && e.message));
+  }
+  const code = resp.getResponseCode();
+  const raw = resp.getContentText();
+  if (code !== 200) {
+    let msg = raw;
+    try { msg = JSON.parse(raw).error.message; } catch (e) { /* keep raw */ }
+    throw fail_('AI_HTTP', 'Claude refused the request (' + code + '). ' + aiSafe_(msg));
+  }
+  let text = '';
+  try {
+    const parts = JSON.parse(raw).content || [];
+    for (let i = 0; i < parts.length; i++) if (parts[i] && parts[i].text) text += parts[i].text;
+  } catch (e) { /* fall through to the empty check */ }
+  text = String(text || '').trim();
+  if (!text) throw fail_('AI_EMPTY', 'Claude sent nothing back. Try asking again.');
+  return text;
+}
+
+/** Ask whichever provider is chosen; if it is busy or rate-limited and the
+    other one has a key, ask that instead rather than failing. A 503 from an
+    overloaded model is the commonest fault and the least interesting to the
+    person waiting for an answer. */
+function aiAnswer_(prompt, opts) {
+  const first = aiProvider_();
+  if (!first) throw fail_('AI_OFF', 'The assistant is not switched on yet. The admin adds a key in Settings.');
+  const call = function (which) {
+    return which === 'claude' ? claudeCall_(prompt, opts) : geminiCall_([{ text: prompt }], opts);
+  };
+  try {
+    return { text: call(first), by: first };
+  } catch (e) {
+    const other = first === 'claude' ? 'gemini' : 'claude';
+    const haveOther = other === 'claude' ? !!aiCKey_() : !!aiKey_();
+    const msg = String((e && e.message) || '');
+    const worthRetry = /\((429|500|502|503|529)\)/.test(msg) || /AI_NET|Could not reach/.test(msg);
+    if (!haveOther || !worthRetry) throw e;
+    return { text: call(other), by: other };
+  }
+}
+
 function geminiCall_(parts, opts) {
   const key = aiKey_();
   if (!key) throw fail_('AI_OFF', 'No Gemini key is set. The admin adds it in Settings.');
@@ -3128,10 +3214,14 @@ function act_saveBrand(req, me) {
       while (taken[code]) { code = (base.slice(0, 2) + String(n)).slice(0, 3); n++; if (n > 99) break; }
       next.code = code;
     }
+    const rev = nextRev_();
     next.updated_at = st.iso;
     next.updated_by = me.staff_id;
-    next._rev = nextRev_();
+    next._rev = rev;
     if (row) writeRowAt_('Brands', row._row, next); else appendRows_('Brands', [next]);
+    appendRows_('Activity', [activityRow_(me, rev, 1, row ? 'brand_updated' : 'brand_added',
+      me.name + (row ? ' edited the brand ' : ' added the brand ') + next.name + ' (' + next.code + ')', next.brand_id)]);
+    commitRevs_(['Brands', 'Activity'], rev);
     return { ok: true, brand: next, touched: ['Brands'] };
   });
 }
@@ -3174,10 +3264,12 @@ function act_saveQrProduct(req, me) {
       const seq = nextSeq_('SEQ_QRCODE_' + bcode);
       next.code = qrCodeFor_(bcode, qrSlug_(next.series || next.item_code || name, seq), seq);
     }
+    const rev = nextRev_();
     next.updated_at = st.iso;
     next.updated_by = me.staff_id;
-    next._rev = nextRev_();
+    next._rev = rev;
     if (row) writeRowAt_('QrProducts', row._row, next); else appendRows_('QrProducts', [next]);
+    commitRevs_(['QrProducts'], rev);
     return { ok: true, item: next, touched: ['QrProducts'] };
   });
 }
@@ -3191,11 +3283,13 @@ function act_deleteQrProduct(req, me) {
     if (!row) return { ok: true, touched: [] };
     const next = Object.assign({}, row);
     const st = stamp_();
+    const rev = nextRev_();
     next.status = 'removed';
     next.updated_at = st.iso;
     next.updated_by = me.staff_id;
-    next._rev = nextRev_();
+    next._rev = rev;
     writeRowAt_('QrProducts', row._row, next);
+    commitRevs_(['QrProducts'], rev);
     return { ok: true, touched: ['QrProducts'] };
   });
 }
@@ -3221,6 +3315,7 @@ function act_markQrPrinted(req, me) {
       writeRowAt_('QrProducts', row._row, next);
       n++;
     });
+    if (n) commitRevs_(['QrProducts'], rev);
     return { ok: true, marked: n, touched: ['QrProducts'] };
   });
 }
@@ -3282,14 +3377,16 @@ function act_scanPriceTag(req, me) {
   // what came back and who was holding the camera.
   withLock_(function () {
     const st = stamp_();
+    const rev = nextRev_();
     appendRows_('Scans', [{
       scan_id: 'SC-' + pad_(nextSeq_('SEQ_SCAN'), 6),
       brand_id: brandId, taken_at: st.iso,
       status: items.length ? 'done' : 'empty',
       model: aiModel_(), items_found: items.length, error: '',
       created_at: st.iso, created_by: me.staff_id, created_by_name: me.name,
-      updated_at: st.iso, updated_by: me.staff_id, _rev: nextRev_(),
+      updated_at: st.iso, updated_by: me.staff_id, _rev: rev,
     }]);
+    commitRevs_(['Scans'], rev);
   });
 
   return { ok: true, items: items, model: aiModel_(), touched: ['Scans'] };
@@ -3346,7 +3443,9 @@ function aiScopeFor_(me) {
 
   const mine = readTable_('Quotes').filter(function (q) { return admin || q.staff_id === me.staff_id; });
   const month = String(stamp_().iso.slice(0, 10)).slice(0, 7);
-  const thisMonth = mine.filter(function (q) { return String(q.ymd || '').slice(0, 7) === month; });
+  // Quotes stores 'date' as dd-MM-yyyy, which cannot be sliced to a month.
+  // 'timestamp' is ISO, so it can. q.ymd never existed.
+  const thisMonth = mine.filter(function (q) { return String(q.timestamp || '').slice(0, 7) === month; });
   let value = 0;
   thisMonth.forEach(function (q) { value += Number(q.grand_total) || 0; });
   out.lines.push((admin ? 'Whole showroom' : 'Your own work') + ' this month: ' +
@@ -3357,7 +3456,7 @@ function aiScopeFor_(me) {
   out.lines.push('Products in the price list: ' + aiCount_('Products') + '.');
 
   if (admin) {
-    out.lines.push('Staff: ' + readTable_('Users').filter(function (u) { return u.active !== 'no'; })
+    out.lines.push('Staff: ' + readTable_('Users').filter(function (u) { return u.status === 'active'; })
       .map(function (u) { return u.name + ' (' + u.role + ')'; }).join(', ') + '.');
     out.lines.push('You may discuss anything in the figures above, cost and margin included.');
   } else {
@@ -3371,7 +3470,7 @@ function aiScopeFor_(me) {
 function act_askAi(req, me) {
   const q = String(req.question || '').trim().slice(0, 600);
   if (!q) throw fail_('VALIDATION', 'Ask a question.');
-  if (!aiKey_()) throw fail_('AI_OFF', 'The assistant is not switched on yet. The admin adds a Gemini key in Settings.');
+  if (!aiProvider_()) throw fail_('AI_OFF', 'The assistant is not switched on yet. The admin adds a key in Settings.');
 
   /* A glance, per person, per day. Counted in Script Properties so it costs
      no Sheet write and survives nothing being logged. */
@@ -3394,7 +3493,8 @@ function act_askAi(req, me) {
     'Question: ' + q,
   ].join('\n');
 
-  const answer = geminiCall_([{ text: prompt }], { temperature: 0.2, maxTokens: 400 });
+  const got = aiAnswer_(prompt, { temperature: 0.2, maxTokens: 400 });
+  const answer = got.text;
   props.setProperty(slot, String(used + 1));
 
   // Logged so the admin can see what the assistant is being used for.
@@ -3405,20 +3505,26 @@ function act_askAi(req, me) {
     });
   } catch (e) { /* an unlogged answer is still an answer */ }
 
-  return { ok: true, answer: answer, used: used + 1, limit: AI_DAILY_LIMIT };
+  return { ok: true, answer: answer, by: got.by, used: used + 1, limit: AI_DAILY_LIMIT };
 }
 
 /** Whether the assistant is switched on. Never returns the key itself. */
 function act_aiStatus(req, me) {
   const key = aiKey_();
+  const ckey = aiCKey_();
+  const provider = aiProvider_();
   const props = PropertiesService.getScriptProperties();
   const used = Number(props.getProperty('AI_USE_' + me.staff_id + '_' + stamp_().iso.slice(0, 10)) || 0);
   return {
-    ok: true, on: !!key,
+    ok: true, on: !!provider, provider: provider,
+    gemini: isAdminRole_(me) ? !!key : undefined,
+    claude: isAdminRole_(me) ? !!ckey : undefined,
     /* Everyone needs to know whether the assistant is on, so the screens can
        show the right thing. Which key it is, is the admin's business alone. */
-    model: isAdminRole_(me) ? aiModel_() : '',
-    tail: (key && isAdminRole_(me)) ? key.slice(-4) : '',
+    model: isAdminRole_(me) ? (provider === 'claude' ? aiCModel_() : aiModel_()) : '',
+    tail: !isAdminRole_(me) ? ''
+      : (provider === 'claude' && ckey) ? ckey.slice(-4)
+        : key ? key.slice(-4) : '',
     used: used, limit: AI_DAILY_LIMIT,
   };
 }
@@ -3426,15 +3532,29 @@ function act_aiStatus(req, me) {
 /** The admin sets the key. It goes to Script Properties, never to the Sheet,
     so it is never synced to a phone and never shows in the spreadsheet. */
 function act_setAiKey(req, me) {
-  if (!isAdminRole_(me)) throw fail_('PERM', 'Only the admin sets the Gemini key.');
+  if (!isAdminRole_(me)) throw fail_('PERM', 'Only the admin sets the assistant key.');
   const props = PropertiesService.getScriptProperties();
+  const who = String(req.provider || '').trim() === 'claude' ? 'claude' : 'gemini';
+  const pk = who === 'claude' ? AI_PROP_CKEY : AI_PROP_KEY;
+  const pm = who === 'claude' ? AI_PROP_CMODEL : AI_PROP_MODEL;
+
   if (req.clear) {
-    props.deleteProperty(AI_PROP_KEY);
-    return { ok: true, on: false };
+    props.deleteProperty(pk);
+    /* Dropping the one that was answering hands the job to the other, if
+       there is one, rather than switching the assistant off entirely. */
+    props.setProperty(AI_PROP_PROVIDER, aiProvider_());
+    return { ok: true, on: !!aiProvider_(), provider: aiProvider_() };
   }
+
   const key = String(req.key || '').trim();
-  if (key.length < 20) throw fail_('VALIDATION', 'That does not look like a Gemini key.');
-  props.setProperty(AI_PROP_KEY, key);
-  if (req.model) props.setProperty(AI_PROP_MODEL, String(req.model).trim().slice(0, 60));
-  return { ok: true, on: true, model: aiModel_(), tail: key.slice(-4) };
+  if (key) {
+    if (key.length < 20) throw fail_('VALIDATION', 'That does not look like a ' + (who === 'claude' ? 'Claude' : 'Gemini') + ' key.');
+    props.setProperty(pk, key);
+  } else if (!(who === 'claude' ? aiCKey_() : aiKey_())) {
+    throw fail_('VALIDATION', 'Paste the key first.');
+  }
+  if (req.model) props.setProperty(pm, String(req.model).trim().slice(0, 60));
+  props.setProperty(AI_PROP_PROVIDER, who);
+  const live = who === 'claude' ? aiCKey_() : aiKey_();
+  return { ok: true, on: true, provider: who, model: who === 'claude' ? aiCModel_() : aiModel_(), tail: live.slice(-4) };
 }

@@ -4241,7 +4241,7 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
 .ax-send { background: var(--qr-blue); color: #fff; }
 
 /* The speaking stage. */
-.ax-stage { position: relative; border-radius: 18px; overflow: hidden; background: var(--surface, #fff); }
+.ax-stage { position: relative; border-radius: 18px; overflow: hidden; background: transparent; }
 .ax-orb { display: block; width: 100%; height: 272px; border: 0; pointer-events: none; }
 .ax-tap { position: absolute; inset: 0; border: 0; background: none; cursor: pointer;
   border-radius: 18px; -webkit-tap-highlight-color: transparent; }
@@ -16393,7 +16393,13 @@ let aiState = { on: null, used: 0, limit: 40, model: '' };
 async function aiRefresh() {
   try {
     const r = await API.call('aiStatus', {}, { timeout: 12000 });
-    aiState = { on: !!r.on, used: r.used || 0, limit: r.limit || 40, model: r.model || '', tail: r.tail || '' };
+    aiState = {
+      on: !!r.on, used: r.used || 0, limit: r.limit || 40,
+      model: r.model || '', tail: r.tail || '',
+      /* Which assistant is answering, and which keys exist at all — the
+         key dialog needs both to say anything true. */
+      provider: r.provider || '', gemini: !!r.gemini, claude: !!r.claude,
+    };
   } catch (e) { aiState.on = false; }
   return aiState;
 }
@@ -16458,12 +16464,21 @@ function rxLevel(v) {
     so it is told which one the app is wearing, measured off the panel
     rather than guessed from a theme name. */
 function rxTheme() {
-  const probe = document.querySelector('.ax-stage') || document.body;
-  const c = getComputedStyle(probe).backgroundColor || '';
-  const m = c.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
-  if (!m) return 'light';
-  const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
-  return lum < 0.5 ? 'dark' : 'light';
+  /* Walk up until something is actually painted. The stage itself is
+     transparent so the orb sits on the panel, and a transparent colour
+     reads as rgba(0,0,0,0) — which would make every light theme look
+     dark if it were measured. */
+  let el = document.querySelector('.ax-stage') || document.body;
+  while (el) {
+    const c = getComputedStyle(el).backgroundColor || '';
+    const m = c.match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/);
+    if (m && (m[4] === undefined || Number(m[4]) > 0.2)) {
+      const lum = (0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3])) / 255;
+      return lum < 0.5 ? 'dark' : 'light';
+    }
+    el = el.parentElement;
+  }
+  return 'light';
 }
 function rxStart(frame) {
   if (!frame) return;
@@ -16866,42 +16881,69 @@ ACT['open-ai'] = async () => {
 ACT['ai-key'] = async () => {
   if (!isAdmin()) { toast('Only the admin sets this.', 'warn'); return; }
   const st = await aiRefresh();
-  openModal({
-    title: 'Assistant — Gemini key',
+  let who = st.provider || (st.claude ? 'claude' : 'gemini');
+  const NAME = { gemini: 'Gemini', claude: 'Claude' };
+  const DEF = { gemini: 'gemini-flash-latest', claude: 'claude-haiku-5-5' };
+  const WHERE = { gemini: 'Google AI Studio', claude: 'the Anthropic console' };
+
+  const m = openModal({
+    title: 'Assistant — key',
     size: 'narrow',
     body: h`<div class="col" style="gap:12px">
-      ${st.on ? h`<div class="banner good">${icon('check')}<div class="grow">A key ending <b class="mono">${st.tail}</b> is set. Model <b>${st.model}</b>.</div></div>`
-        : h`<div class="banner info">${icon('ai')}<div class="grow">No key yet. Get one from Google AI Studio.</div></div>`}
-      <label class="field"><span>Gemini API key</span>
-        <input class="input mono" id="ak-key" type="password" placeholder="${st.on ? 'leave blank to keep the current key' : 'AIza…'}" autocomplete="off"></label>
-      <label class="field"><span>Model</span><input class="input mono" id="ak-model" value="${st.model || 'gemini-flash-latest'}"></label>
-      <p class="small muted" style="margin:0">The key is kept with the Sheet's script, not in the Sheet and not on any phone. It is never shown again — only its last four characters.</p>
+      <label class="field"><span>Which assistant answers</span>
+        <select class="input" id="ak-who">
+          <option value="gemini" ${who === 'gemini' ? raw('selected') : ''}>Gemini — Google${st.gemini ? ' (key set)' : ''}</option>
+          <option value="claude" ${who === 'claude' ? raw('selected') : ''}>Claude — Anthropic${st.claude ? ' (key set)' : ''}</option>
+        </select></label>
+      <div id="ak-note"></div>
+      <label class="field"><span>API key</span>
+        <input class="input mono" id="ak-key" type="password" placeholder="leave blank to keep the key already set" autocomplete="off"></label>
+      <label class="field"><span>Model</span><input class="input mono" id="ak-model"></label>
+      <p class="small muted" style="margin:0">Keys are kept with the Sheet's script, not in the Sheet and not on any phone. They are never shown again — only the last four characters.
+        If both are set and one is busy, the other answers instead of the question failing.</p>
     </div>`,
-    foot: h`${st.on ? h`<button class="btn danger" data-x="clear">Remove key</button>` : ''}
+    foot: h`<button class="btn danger" data-x="clear">Remove this key</button>
       <span class="grow"></span><button class="btn" data-x="cancel">Cancel</button><button class="btn primary" data-x="save">Save</button>`,
-    onMount(m) {
-      m.el.querySelector('[data-x="cancel"]').onclick = m.close;
-      const clr = m.el.querySelector('[data-x="clear"]');
-      if (clr) clr.onclick = async () => {
-        if (!(await confirmBox('Remove the key', 'The assistant and tag scanning stop working until a new key is set.', { ok: 'Remove', danger: true }))) return;
-        try { await API.call('setAiKey', { clear: true }, { write: true }); aiState.on = false; toast('Key removed.'); m.close(); renderPage(); }
-        catch (e) { toast(e.message || 'That did not work.', 'bad'); }
+    onMount(mm) {
+      const sel = mm.el.querySelector('#ak-who');
+      const note = mm.el.querySelector('#ak-note');
+      const model = mm.el.querySelector('#ak-model');
+      const keyBox = mm.el.querySelector('#ak-key');
+      const paint = () => {
+        who = sel.value;
+        const have = who === 'claude' ? st.claude : st.gemini;
+        model.value = (st.provider === who && st.model) ? st.model : DEF[who];
+        keyBox.placeholder = have ? 'leave blank to keep the key already set' : (who === 'claude' ? 'sk-ant-…' : 'AIza…');
+        setHtml(note, have
+          ? h`<div class="banner good">${icon('check')}<div class="grow">A ${NAME[who]} key is already set${st.provider === who && st.tail ? h` (ending ${st.tail})` : ''}. Saving makes it the one that answers.</div></div>`
+          : h`<div class="banner info">${icon('ai')}<div class="grow">No ${NAME[who]} key yet. Get one from ${WHERE[who]}.</div></div>`);
       };
-      const btn = m.el.querySelector('[data-x="save"]');
+      paint();
+      sel.onchange = paint;
+      mm.el.querySelector('[data-x="cancel"]').onclick = mm.close;
+      mm.el.querySelector('[data-x="clear"]').onclick = async () => {
+        if (!(await confirmBox('Remove the ' + NAME[who] + ' key', 'If the other one has a key it takes over; otherwise the assistant switches off.', { ok: 'Remove', danger: true }))) return;
+        try {
+          await API.call('setAiKey', { clear: true, provider: who }, { write: true });
+          await aiRefresh(); toast(NAME[who] + ' key removed.'); mm.close(); renderPage();
+        } catch (e) { toast(e.message || 'That did not work.', 'bad'); }
+      };
+      const btn = mm.el.querySelector('[data-x="save"]');
       btn.onclick = async () => {
-        const key = m.el.querySelector('#ak-key').value.trim();
-        const model = m.el.querySelector('#ak-model').value.trim();
-        if (!key && !st.on) { toast('Paste the key first.', 'warn'); return; }
+        const key = keyBox.value.trim();
+        const have = who === 'claude' ? st.claude : st.gemini;
+        if (!key && !have) { toast('Paste the key first.', 'warn'); return; }
         btn.disabled = true; setHtml(btn, h`<span class="spin"></span> Saving`);
         try {
-          await API.call('setAiKey', key ? { key, model } : { key: '', model }, { write: true });
+          await API.call('setAiKey', { provider: who, key: key, model: model.value.trim() }, { write: true });
           await aiRefresh();
-          toast('The assistant is switched on.', 'good');
-          m.close(); renderPage();
+          toast(NAME[who] + ' is answering now.', 'good');
+          mm.close(); renderPage();
         } catch (e) { btn.disabled = false; setHtml(btn, h`Save`); toast(e.message || 'That key was refused.', 'bad'); }
       };
     },
   });
+  return m;
 };
 
 /* ================================================================== 9. scan to quote */
