@@ -5304,11 +5304,23 @@ const API = {
           data = await fetchJson(url, req, timeout);
           transportBroken = 0;
         } catch (e) {
-          if (e instanceof ApiError) throw e;
+          /* Everything fetchJson throws is a transport fault: the request
+             timed out, or Apps Script's cross-origin redirect handed back an
+             error page instead of JSON. Both used to be rethrown before the
+             JSONP fallback could run, because they arrive as an ApiError —
+             which meant that on any phone where that redirect misbehaves the
+             fallback never ran at all and syncing failed for good, while a
+             laptop, where plain fetch works, saw nothing wrong. Try the
+             other transport first, whatever shape the failure came in. */
           // Being offline is not the browser refusing the request, so don't
           // let a flat connection condemn fetch for the next few minutes.
           if (navigator.onLine !== false) transportBroken = Date.now();
-          data = await jsonpCall(url, req, timeout);
+          try {
+            data = await jsonpCall(url, req, timeout);
+          } catch (e2) {
+            // Both roads failed: report whichever says more about why.
+            throw (e instanceof ApiError) ? e : e2;
+          }
         }
       }
     }
@@ -10392,7 +10404,12 @@ PAGES.sync = {
    not work. Rather than let that look like a fault, it is said here, with what
    is missing and what to do — and only to the admin, who is the one who can. */
 function gsBehindBanner() {
-  if (!isAdmin() || (S.gsv >= NEEDS_GS)) return '';
+  /* S.gsv is only ever learned from a successful sync. When syncing is
+     failing it stays 0, and this used to read as "the Sheet is running an
+     older script" — blaming the script for what was actually a connection
+     that never got through. Say nothing until the version is genuinely
+     known; a failing sync has its own, truthful warning. */
+  if (!isAdmin() || !S.gsv || (S.gsv >= NEEDS_GS)) return '';
   return h`<div class="banner warn" style="margin-bottom:16px">${icon('alert')}<div class="grow">
     <b>The Google Sheet is running an older script.</b>
     The app on this device is version ${APP_VERSION}, which needs Apps Script version ${NEEDS_GS};
