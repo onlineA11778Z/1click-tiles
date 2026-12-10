@@ -5309,16 +5309,17 @@ const API = {
           /* Everything fetchJson throws is a transport fault: the request
              timed out, or Apps Script's cross-origin redirect handed back an
              error page instead of JSON. Both used to be rethrown before the
-             JSONP fallback could run, because they arrive as an ApiError —
-             which meant that on any phone where that redirect misbehaves the
-             fallback never ran at all and syncing failed for good, while a
-             laptop, where plain fetch works, saw nothing wrong. Try the
-             other transport first, whatever shape the failure came in. */
-          // Being offline is not the browser refusing the request, so don't
-          // let a flat connection condemn fetch for the next few minutes.
-          if (navigator.onLine !== false) transportBroken = Date.now();
+             JSONP fallback could run, which killed syncing outright on any
+             phone where that redirect misbehaves. Try the other road first,
+             whatever shape the failure came in.
+
+             Only condemn fetch if the other road then WORKS. A failure on
+             both is a flat connection, not a broken transport, and writing
+             fetch off for five minutes because the lift was out would push
+             every later call down the slower path for no reason. */
           try {
             data = await jsonpCall(url, req, timeout);
+            if (navigator.onLine !== false) transportBroken = Date.now();
           } catch (e2) {
             // Both roads failed: report whichever says more about why.
             throw (e instanceof ApiError) ? e : e2;
@@ -10381,7 +10382,8 @@ PAGES.sync = {
               <div><div class="l">Waiting to send</div><div class="v" style="font-size:17px">${S.outbox.length}</div><div class="d">sent automatically when online</div></div>
             </div>
             ${st.error ? h`<div class="banner danger mt-12">${icon('alert')}<div>${st.error}</div></div>` : ''}
-            <div class="row wrap mt-16"><button class="btn primary" data-act="sync-now">${icon('sync')} Sync now</button><button class="btn" data-act="sync-reset">${icon('download')} Re-download everything</button></div>
+            <div class="row wrap mt-16"><button class="btn" data-act="conn-test">${icon('alert')} Test connection</button>
+              <button class="btn primary" data-act="sync-now">${icon('sync')} Sync now</button><button class="btn" data-act="sync-reset">${icon('download')} Re-download everything</button></div>
           </div></div>
         <div class="card"><div class="card-h"><h3>${icon('cloud')} Connection</h3></div><div class="card-b">
           <div class="kpis" style="grid-template-columns:1fr">
@@ -16846,6 +16848,60 @@ function aiFriendly(msg) {
   }
   return s || 'That did not go through.';
 }
+
+/* When syncing fails the app can only say "no connection", which is true
+   and useless. This tries each road separately and shows what actually
+   happened on this device, so the fault can be named instead of guessed. */
+ACT['conn-test'] = async () => {
+  const url = API.url();
+  if (!url) { toast('This app is not connected to a Sheet yet.', 'warn'); return; }
+  const m = openModal({ title: 'Connection test', size: 'narrow', body: h`<p class="muted">Testing…</p>` });
+  const rows = [];
+  const line = (what, ok, detail) => rows.push({ what, ok, detail });
+
+  line('Device online', navigator.onLine !== false, navigator.onLine === false ? 'the browser says it is offline' : 'yes');
+
+  // road 1: a normal POST, the fast path
+  let t0 = Date.now();
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'ping' }), cache: 'no-store' });
+    const txt = await r.text();
+    let j = null; try { j = JSON.parse(txt); } catch (e) { /* not JSON */ }
+    line('Direct (fetch)', !!(j && j.ok), j && j.ok ? (Date.now() - t0) + ' ms'
+      : 'replied with ' + (txt.slice(0, 60).replace(/</g, '‹') || 'nothing'));
+  } catch (e) { line('Direct (fetch)', false, String(e.message || e).slice(0, 70) + ' after ' + (Date.now() - t0) + ' ms'); }
+
+  // road 2: the fallback phones lean on
+  t0 = Date.now();
+  const viaScript = await new Promise((resolve) => {
+    const cb = '__ct' + Date.now();
+    const sc = document.createElement('script');
+    const timer = setTimeout(() => fin({ ok: false, why: 'no answer within 20 s' }), 20000);
+    function fin(r) { clearTimeout(timer); delete window[cb]; sc.remove(); resolve(r); }
+    window[cb] = (d) => fin({ ok: !!(d && d.ok), why: d && d.ok ? '' : 'the Sheet refused it' });
+    sc.onerror = () => fin({ ok: false, why: 'the browser blocked or could not load it' });
+    sc.src = url + (url.includes('?') ? '&' : '?') + 'callback=' + cb + '&payload=' + encodeURIComponent(JSON.stringify({ action: 'ping' }));
+    document.head.appendChild(sc);
+  });
+  line('Fallback (JSONP)', viaScript.ok, viaScript.ok ? (Date.now() - t0) + ' ms' : viaScript.why);
+
+  line('Signed in', !!(S.session && S.session.token), S.me ? S.me.name + ' · ' + S.me.role : 'nobody');
+  line('Script version seen', !!S.gsv, S.gsv ? 'version ' + S.gsv : 'never learned — no sync has succeeded');
+  line('Using fallback now', !transportBroken, transportBroken
+    ? 'yes, since ' + Math.round((Date.now() - transportBroken) / 1000) + ' s ago' : 'no, direct is working');
+  line('App version', true, APP_VERSION + ' · cache ' + (S.swv || 'unknown'));
+
+  const bad = rows.filter((r) => !r.ok).length;
+  m.paint(h`<div class="col" style="gap:10px">
+    <div class="banner ${bad ? 'warn' : 'good'}">${icon(bad ? 'alert' : 'check')}<div class="grow">
+      ${bad ? h`${numText(bad)} of ${numText(rows.length)} checks did not pass. Send this screen to whoever is helping.`
+        : 'Everything answered. If syncing still fails, it is not the connection.'}</div></div>
+    <table class="tbl"><tbody>${rows.map((r) => h`<tr>
+      <td style="width:26px">${icon(r.ok ? 'check' : 'x')}</td>
+      <td><b>${r.what}</b></td><td class="small muted">${r.detail}</td></tr>`)}</tbody></table>
+  </div>`);
+};
 
 ACT['ai-view'] = (el) => { AIV.view = el.dataset.v; prefSet('ai_view', AIV.view); aiRepaint(); };
 ACT['ai-home'] = () => { vxStop(); vxSilence(); AIV.view = 'home'; aiRepaint(); };
