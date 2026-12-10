@@ -16171,6 +16171,11 @@ PAGES.qruploads = {
               <option value="">— pick a brand —</option>
               ${brands.map((b) => h`<option value="${b.brand_id}" ${st.brand === b.brand_id ? 'selected' : ''}>${b.name} (${b.code})</option>`)}
             </select></label>
+          ${isAdmin() ? h`<label class="field" style="flex:0 1 190px"><span>How hard to look</span>
+            <select class="input" data-chg="qu-effort">
+              ${[['fast', 'Fast — clean tags'], ['balanced', 'Balanced'], ['careful', 'Careful — hard tags']]
+                .map(([v, t]) => h`<option value="${v}" ${(aiState.scanEffort || 'balanced') === v ? 'selected' : ''}>${t}</option>`)}
+            </select></label>` : ''}
           <div class="row" style="gap:8px">
             <label class="btn primary" style="cursor:pointer">${icon('camera')} Take a photo
               <input type="file" accept="image/*" capture="environment" style="display:none" data-chg="qu-shot"></label>
@@ -16193,10 +16198,12 @@ PAGES.qruploads = {
           <span class="sub">check each line, then save</span>
           <div class="tools"><button class="btn sm primary" data-act="qu-save-all">Save all</button></div></div>
         <div class="card-b flush"><table class="tbl">
-          <thead><tr><th>Item code</th><th>Name</th><th class="n">Price</th><th>Per</th><th></th></tr></thead>
+          <thead><tr><th>Item code</th><th>Name</th><th>Series</th><th>Size</th><th class="n">Price</th><th>Per</th><th></th></tr></thead>
           <tbody>${st.found.map((r, i) => h`<tr class="ai-row" style="animation-delay:${i * 60}ms">
             <td><input class="input mono" style="min-width:120px" value="${r.item_code}" data-inp="qu-f" data-i="${i}" data-k="item_code"></td>
             <td><input class="input" value="${r.name}" data-inp="qu-f" data-i="${i}" data-k="name"></td>
+            <td><input class="input" style="min-width:96px" value="${r.series || ''}" data-inp="qu-f" data-i="${i}" data-k="series"></td>
+            <td><input class="input" style="min-width:88px" value="${r.size || ''}" data-inp="qu-f" data-i="${i}" data-k="size"></td>
             <td><input class="input" style="width:100px;text-align:right" value="${r.price || ''}" data-inp="qu-f" data-i="${i}" data-k="price"></td>
             <td><select class="input" style="width:88px" data-chg="qu-fu" data-i="${i}">
               ${['pc', 'box', 'sqft'].map((u) => h`<option value="${u}" ${r.unit === u ? 'selected' : ''}>${u}</option>`)}</select></td>
@@ -16215,6 +16222,22 @@ PAGES.qruploads = {
 };
 
 CHG['qu-brand'] = (el) => { PAGE_STATE.qruploads.brand = el.value; };
+/* Only Claude has the effort levels; with Gemini answering, the setting is
+   still saved but the model it names is Gemini's own. */
+CHG['qu-effort'] = async (el) => {
+  const want = el.value;
+  const before = aiState.scanEffort;
+  aiState.scanEffort = want;
+  try {
+    await API.call('setScanEffort', { effort: want }, { write: true });
+    toast(want === 'careful' ? 'It will look harder, and take a little longer.'
+      : want === 'fast' ? 'Quickest reading — best on clean printed tags.'
+        : 'Balanced reading.', 'good');
+  } catch (e) {
+    aiState.scanEffort = before; el.value = before;
+    toast(e.message || 'That did not save.', 'bad');
+  }
+};
 CHG['qu-fu'] = (el) => { PAGE_STATE.qruploads.found[Number(el.dataset.i)].unit = el.value; };
 INP['qu-f'] = (el) => {
   const r = PAGE_STATE.qruploads.found[Number(el.dataset.i)];
@@ -16268,7 +16291,7 @@ CHG['qu-shot'] = async (el) => {
     st.found = (res && res.items) || [];
     renderPage();
     if (!st.found.length) toast('Nothing readable on that one. Try again a little closer.', 'warn');
-    else toast(numText(st.found.length) + ' found. Check them before saving.', 'good');
+    else toast(numText(st.found.length) + ' found by ' + (res.by === 'claude' ? 'Claude' : 'Gemini') + '. Check them before saving.', 'good');
   } catch (e) {
     st.busy = false; renderPage();
     toast(e.message || 'The assistant could not read that.', 'bad');
@@ -16418,6 +16441,7 @@ async function aiRefresh() {
       /* Which assistant is answering, and which keys exist at all — the
          key dialog needs both to say anything true. */
       provider: r.provider || '', gemini: !!r.gemini, claude: !!r.claude,
+      scanEffort: r.scan_effort || 'balanced',
     };
   } catch (e) { aiState.on = false; }
   return aiState;

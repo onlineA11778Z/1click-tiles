@@ -457,6 +457,7 @@ const ACTIONS = {
   deleteQrProduct: act_deleteQrProduct,
   markQrPrinted: act_markQrPrinted,
   scanPriceTag: act_scanPriceTag,
+  setScanEffort: act_setScanEffort,
   askAi: act_askAi,
   setAiKey: act_setAiKey,
   aiStatus: act_aiStatus,
@@ -3053,6 +3054,21 @@ const AI_PROP_CKEY = 'CLAUDE_API_KEY';
 const AI_PROP_CMODEL = 'CLAUDE_MODEL';
 const AI_PROP_PROVIDER = 'AI_PROVIDER';
 const AI_DEFAULT_CMODEL = 'claude-haiku-5-5';
+/* How hard to think when reading a price tag. A blurry tag photographed in
+   a showroom aisle is a harder job than answering "how much did I quote",
+   so it gets its own setting: quick and cheap for clean printed tags,
+   careful when the handwriting or the lighting is fighting back. */
+const AI_PROP_SCAN_EFFORT = 'AI_SCAN_EFFORT';
+const SCAN_EFFORTS = {
+  fast: { claude: 'claude-haiku-5-5', label: 'Fast' },
+  balanced: { claude: 'claude-sonnet-5-5', label: 'Balanced' },
+  careful: { claude: 'claude-opus-5', label: 'Careful' },
+};
+function scanEffort_() {
+  const v = String(PropertiesService.getScriptProperties().getProperty(AI_PROP_SCAN_EFFORT) || '').trim();
+  return SCAN_EFFORTS[v] ? v : 'balanced';
+}
+function scanClaudeModel_() { return SCAN_EFFORTS[scanEffort_()].claude; }
 
 function aiCKey_() {
   return String(PropertiesService.getScriptProperties().getProperty(AI_PROP_CKEY) || '').trim();
@@ -3128,6 +3144,75 @@ function claudeCall_(prompt, opts) {
   text = String(text || '').trim();
   if (!text) throw fail_('AI_EMPTY', 'Claude sent nothing back. Try asking again.');
   return text;
+}
+
+/** The same call, with a photograph attached. Anthropic takes the image as
+    a content block beside the text rather than as a separate part. */
+function claudeVision_(prompt, b64, mime, opts) {
+  const key = aiCKey_();
+  if (!key) throw fail_('AI_OFF', 'No Claude key is set. The admin adds it in Settings.');
+  const o = opts || {};
+  let resp;
+  try {
+    resp = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      payload: JSON.stringify({
+        model: o.model || scanClaudeModel_(),
+        max_tokens: o.maxTokens || 1200,
+        temperature: o.temperature === undefined ? 0 : o.temperature,
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: String(mime || 'image/jpeg'), data: String(b64) } },
+            { type: 'text', text: String(prompt) },
+          ],
+        }],
+      }),
+      muteHttpExceptions: true,
+    });
+  } catch (e) {
+    throw fail_('AI_NET', 'Could not reach Claude. ' + aiSafe_(e && e.message));
+  }
+  const code = resp.getResponseCode();
+  const raw = resp.getContentText();
+  if (code !== 200) {
+    let msg = raw;
+    try { msg = JSON.parse(raw).error.message; } catch (e) { /* keep raw */ }
+    throw fail_('AI_HTTP', 'Claude refused the photograph (' + code + '). ' + aiSafe_(msg));
+  }
+  let text = '';
+  try {
+    const parts = JSON.parse(raw).content || [];
+    for (let i = 0; i < parts.length; i++) if (parts[i] && parts[i].text) text += parts[i].text;
+  } catch (e) { /* fall through */ }
+  text = String(text || '').trim();
+  if (!text) throw fail_('AI_EMPTY', 'Claude sent nothing back about that photograph.');
+  return text;
+}
+
+/** Reading a photograph, through whichever provider is chosen, with the
+    same failover as a question: a busy model must not cost somebody a
+    second trip down the aisle with the camera. */
+function aiVision_(prompt, b64, mime, opts) {
+  const first = aiProvider_();
+  if (!first) throw fail_('AI_OFF', 'The assistant is not switched on yet. The admin adds a key in Settings.');
+  const call = function (which) {
+    return which === 'claude'
+      ? { text: claudeVision_(prompt, b64, mime, opts), by: 'claude', model: (opts && opts.model) || scanClaudeModel_() }
+      : { text: geminiCall_([{ text: prompt }, { inline_data: { mime_type: mime, data: b64 } }], opts), by: 'gemini', model: aiModel_() };
+  };
+  try {
+    return call(first);
+  } catch (e) {
+    const other = first === 'claude' ? 'gemini' : 'claude';
+    const haveOther = other === 'claude' ? !!aiCKey_() : !!aiKey_();
+    const msg = String((e && e.message) || '');
+    const worthRetry = /\((429|500|502|503|529)\)/.test(msg) || /AI_NET|Could not reach/.test(msg);
+    if (!haveOther || !worthRetry) throw e;
+    return call(other);
+  }
 }
 
 /** Ask whichever provider is chosen; if it is busy or rate-limited and the
@@ -3378,10 +3463,8 @@ function act_scanPriceTag(req, me) {
     'Output the JSON array and nothing else. No explanation, no markdown fence.',
   ].filter(Boolean).join('\n');
 
-  const text = geminiCall_([
-    { text: prompt },
-    { inline_data: { mime_type: mime, data: b64 } },
-  ], { temperature: 0, maxTokens: 1200 });
+  const got = aiVision_(prompt, b64, mime, { temperature: 0, maxTokens: 1200 });
+  const text = got.text;
 
   // Models sometimes wrap JSON in a fence however firmly they are asked not to.
   let clean = text.replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -3413,14 +3496,14 @@ function act_scanPriceTag(req, me) {
       scan_id: 'SC-' + pad_(nextSeq_('SEQ_SCAN'), 6),
       brand_id: brandId, taken_at: st.iso,
       status: items.length ? 'done' : 'empty',
-      model: aiModel_(), items_found: items.length, error: '',
+      model: got.model, items_found: items.length, error: '',
       created_at: st.iso, created_by: me.staff_id, created_by_name: me.name,
       updated_at: st.iso, updated_by: me.staff_id, _rev: rev,
     }]);
     commitRevs_(['Scans'], rev);
   });
 
-  return { ok: true, items: items, model: aiModel_(), touched: ['Scans'] };
+  return { ok: true, items: items, model: got.model, by: got.by, effort: scanEffort_(), touched: ['Scans'] };
 }
 
 /* ---------------------------------------------------------------- the assistant */
@@ -3556,12 +3639,21 @@ function act_aiStatus(req, me) {
     tail: !isAdminRole_(me) ? ''
       : (provider === 'claude' && ckey) ? ckey.slice(-4)
         : key ? key.slice(-4) : '',
+    scan_effort: scanEffort_(),
     used: used, limit: AI_DAILY_LIMIT,
   };
 }
 
 /** The admin sets the key. It goes to Script Properties, never to the Sheet,
     so it is never synced to a phone and never shows in the spreadsheet. */
+function act_setScanEffort(req, me) {
+  if (!isAdminRole_(me)) throw fail_('PERM', 'Only the admin changes how hard the assistant looks.');
+  const want = String(req.effort || '').trim();
+  if (!SCAN_EFFORTS[want]) throw fail_('VALIDATION', 'Pick fast, balanced or careful.');
+  PropertiesService.getScriptProperties().setProperty(AI_PROP_SCAN_EFFORT, want);
+  return { ok: true, scan_effort: want, model: scanClaudeModel_() };
+}
+
 function act_setAiKey(req, me) {
   if (!isAdminRole_(me)) throw fail_('PERM', 'Only the admin sets the assistant key.');
   const props = PropertiesService.getScriptProperties();
