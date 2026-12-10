@@ -973,7 +973,12 @@ function syncTable_(name, since, me) {
   };
 }
 
+const WINDOWED_TABLES = { Quotes: 1, Edits: 1, Activity: 1, Visits: 1, Attendance: 1, Flags: 1 };
 function inWindow_(name, r) {
+  // Most tabs are sent whole and never needed the settings at all. Products
+  // is the biggest of them, so asking for settings before this check was the
+  // most expensive line in the file.
+  if (!WINDOWED_TABLES[name]) return true;
   const s = settings_();
   if (name === 'Quotes' || name === 'Edits') return String(r.timestamp) >= cutoff_(Number(s.sync_days) || 60);
   if (name === 'Activity') return String(r.timestamp) >= cutoff_(Number(s.activity_days) || 7);
@@ -2633,7 +2638,7 @@ function usersMap_() {
 }
 
 function dropUsersCache_() { CacheService.getScriptCache().remove('users'); }
-function dropSettingsCache_() { CacheService.getScriptCache().remove('settings'); }
+function dropSettingsCache_() { SETTINGS_MEMO = null; CacheService.getScriptCache().remove('settings'); }
 
 function meOf_(u) {
   const admin = u.role === 'admin';
@@ -2703,13 +2708,22 @@ function validatePin_(pin) {
 function pinHash_(pin, salt) { return hmac_(String(salt) + ':' + String(pin), pepper_()); }
 function customerHash_(pw) { return sha256_('1click-customer|' + pw); }
 
+/* Held for the length of one execution. CacheService.get is a call out to
+   another Google service, perhaps fifteen milliseconds; harmless once, ruinous
+   when something asks per row. A sync over five thousand products was doing
+   exactly that and taking longer than the app was willing to wait, which the
+   app could only report as "no connection". The settings cannot change
+   underneath a single request, so reading them once is not a shortcut. */
+let SETTINGS_MEMO = null;
 function settings_() {
+  if (SETTINGS_MEMO) return SETTINGS_MEMO;
   const cache = CacheService.getScriptCache();
   const c = cache.get('settings');
-  if (c) return JSON.parse(c);
+  if (c) { SETTINGS_MEMO = JSON.parse(c); return SETTINGS_MEMO; }
   const m = Object.assign({}, SETTING_DEFAULTS);
   readTable_('Settings').forEach(function (r) { if (r.key) m[r.key] = r.value; });
   cache.put('settings', JSON.stringify(m), CACHE_S);
+  SETTINGS_MEMO = m;
   return m;
 }
 
