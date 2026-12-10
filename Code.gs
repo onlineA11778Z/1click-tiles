@@ -2902,6 +2902,37 @@ function inr_(paise) {
    assistant needs — permission to call an outside web address — which is what
    "You do not have permission to call UrlFetchApp.fetch" means. Nothing is
    sent anywhere: the call below goes to Google's own test address. */
+/* Run this from the editor (pick testAi, press Run, then read the log) to
+   see exactly what the assistant hits when it tries to answer. It reports
+   which keys exist, which provider would answer, and what each one says
+   when actually asked — the real error, not the tidied-up one the app
+   shows. Nothing is written and no quota is spent beyond one short
+   question per provider. */
+function testAi() {
+  var lines = [];
+  var gk = aiKey_(), ck = aiCKey_();
+  lines.push('Gemini key: ' + (gk ? 'set, ending ' + gk.slice(-4) : 'NOT SET'));
+  lines.push('Claude key: ' + (ck ? 'set, ending ' + ck.slice(-4) : 'NOT SET'));
+  lines.push('Would answer with: ' + (aiProvider_() || 'nothing — no key set'));
+  lines.push('Gemini model: ' + aiModel_() + ' | Claude model: ' + aiCModel_());
+
+  if (gk) {
+    try {
+      var g = geminiCall_([{ text: 'Reply with the single word: ok' }], { maxTokens: 10, temperature: 0 });
+      lines.push('Gemini answered: ' + String(g).slice(0, 60));
+    } catch (e) { lines.push('Gemini FAILED: ' + (e && e.message)); }
+  }
+  if (ck) {
+    try {
+      var c = claudeCall_('Reply with the single word: ok', { maxTokens: 10, temperature: 0 });
+      lines.push('Claude answered: ' + String(c).slice(0, 60));
+    } catch (e) { lines.push('Claude FAILED: ' + (e && e.message)); }
+  }
+  var out = lines.join('\n');
+  Logger.log(out);
+  return out;
+}
+
 function authorizeAi() {
   var r = UrlFetchApp.fetch('https://www.googleapis.com/discovery/v1/apis', { muteHttpExceptions: true });
   Logger.log('Outside-web permission granted (' + r.getResponseCode() + '). The assistant and tag scanning will work now.');

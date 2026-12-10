@@ -4226,6 +4226,8 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
   background: var(--surface-2, rgba(127,127,127,.09)); color: var(--text-2);
   font-size: 13.5px; line-height: 1.55; white-space: pre-wrap; }
 .ax-it.bad { color: var(--critical-text); }
+.ax-by { display: block; margin-top: 6px; font-size: 11px; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--muted); opacity: .75; }
 
 /* The asking bar, one pill with the mic and send inside it. */
 .ax-bar { display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 16px;
@@ -16768,6 +16770,10 @@ async function aiAsk(q, spoken) {
   try {
     const r = await API.call('askAi', { question: q }, { timeout: 45000 });
     const answer = String(r.answer || '').trim();
+    /* Which assistant actually answered. Worth showing: with two keys set
+       and automatic failover, the one that replies is not always the one
+       that was chosen, and that is exactly the thing you want to see. */
+    const by = String(r.by || '').trim();
     aiState.used = r.used || aiState.used + 1;
     AIV.log.push({ me: false, text: answer });
     const c = m && m.el.querySelector('#ai-count');
@@ -16775,7 +16781,7 @@ async function aiAsk(q, spoken) {
     if (spoken) {
       const cap = m && m.el.querySelector('#ax-cap');
       const said = m && m.el.querySelector('#ax-said');
-      if (cap) setHtml(cap, h`${VX.speakOn ? 'Speaking…' : 'Answer'}`);
+      if (cap) setHtml(cap, h`${VX.speakOn ? 'Speaking…' : 'Answer'}${by ? h` · ${by === 'claude' ? 'Claude' : 'Gemini'}` : ''}`);
       if (said) setHtml(said, h`${answer}`);
       vxSpeak(answer, () => {
         const c2 = aiModal && aiModal.el.querySelector('#ax-cap');
@@ -16784,7 +16790,8 @@ async function aiAsk(q, spoken) {
       if (!VX.speakOn) RXS.state = 'IDLE';
     } else if (log) {
       const w = m.el.querySelector('#ai-wait'); if (w) w.remove();
-      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ax-it">${answer}</div>`));
+      log.insertAdjacentHTML('beforeend', toHtml(h`<div class="ax-it">${answer}${by
+        ? h`<span class="ax-by">${by === 'claude' ? 'Claude' : 'Gemini'}</span>` : ''}</div>`));
       log.scrollTop = log.scrollHeight;
     }
   } catch (e) {
