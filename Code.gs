@@ -3135,7 +3135,7 @@ function claudeCall_(prompt, opts) {
       payload: JSON.stringify({
         model: aiCModel_(),
         max_tokens: o.maxTokens || 800,
-        temperature: o.temperature === undefined ? 0 : o.temperature,
+        /* No temperature: the current Claude models reject it outright. */
         messages: [{ role: 'user', content: String(prompt) }],
       }),
       muteHttpExceptions: true,
@@ -3175,7 +3175,6 @@ function claudeVision_(prompt, b64, mime, opts) {
       payload: JSON.stringify({
         model: o.model || scanClaudeModel_(),
         max_tokens: o.maxTokens || 1200,
-        temperature: o.temperature === undefined ? 0 : o.temperature,
         messages: [{
           role: 'user',
           content: [
