@@ -4284,15 +4284,22 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
 .qr-sheet { font: 13px var(--font); color: #000; }
 .qr-page { page-break-after: always; break-after: page; }
 .qr-page:last-child { page-break-after: auto; break-after: auto; }
-.qr-grid8 { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, 1fr); height: 277mm; }
+/* Fifteen tags to an A4 page: three across, five down. Inside the 10mm
+   page margin that leaves each tag 63mm by 55mm, so the code itself comes
+   down from 38mm to 30mm — the only way fifteen fit without them touching. */
+.qr-grid15 { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(5, 1fr); height: 277mm; }
 .qr-tag {
   border: 1px dashed #c9cfd8; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 3mm; padding: 4mm; text-align: center;
+  gap: 1.6mm; padding: 2.5mm; text-align: center;
 }
-.qr-tag .wm { font-weight: 800; font-size: 11pt; letter-spacing: .4pt; color: #2563eb; }
-.qr-tag svg { width: 38mm; height: 38mm; display: block; }
-.qr-tag .cd { font-family: var(--mono); font-weight: 700; font-size: 11pt; letter-spacing: .6pt; color: #000; }
-.qr-tag .nm { font-size: 7.5pt; color: #444; max-width: 70mm; line-height: 1.25; }
+/* line-height 1 and the negative margins take the air out above and below
+   the title, which is the padding that looked too generous on paper. */
+.qr-tag .wm { font-weight: 800; font-size: 9pt; letter-spacing: .3pt; color: #2563eb;
+  line-height: 1; margin: -0.8mm 0 -0.4mm; }
+.qr-tag svg { width: 30mm; height: 30mm; display: block; }
+.qr-tag .cd { font-family: var(--mono); font-weight: 700; font-size: 9.5pt; letter-spacing: .4pt; color: #000; line-height: 1.1; }
+.qr-tag .nm { font-size: 6.5pt; color: #444; max-width: 56mm; line-height: 1.2;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @page { size: A4; margin: 10mm; }
 
 </style>
@@ -16401,16 +16408,17 @@ ACT['qr-print'] = async () => {
   const rows = qrProducts().filter((p) => st.pick[p.qp_id]).sort((a, b) => String(a.code).localeCompare(String(b.code)));
   if (!rows.length) return;
   const pages = [];
-  for (let i = 0; i < rows.length; i += 8) pages.push(rows.slice(i, i + 8));
+  const PER_PAGE = 15;
+  for (let i = 0; i < rows.length; i += PER_PAGE) pages.push(rows.slice(i, i + PER_PAGE));
   const root = $('#print-root');
-  setHtml(root, h`<div class="qr-sheet">${pages.map((pg) => h`<div class="qr-page"><div class="qr-grid8">
+  setHtml(root, h`<div class="qr-sheet">${pages.map((pg) => h`<div class="qr-page"><div class="qr-grid15">
     ${pg.map((p) => h`<div class="qr-tag">
       <div class="wm">1Click Tiles</div>
       ${raw(QR.svg(p.code, 144))}
       <div class="cd">${p.code}</div>
       <div class="nm">${p.name}</div>
     </div>`)}
-    ${new Array(8 - pg.length).fill(0).map(() => h`<div class="qr-tag" style="border-style:none"></div>`)}
+    ${new Array(PER_PAGE - pg.length).fill(0).map(() => h`<div class="qr-tag" style="border-style:none"></div>`)}
   </div></div>`)}</div>`);
 
   const title = document.title;
