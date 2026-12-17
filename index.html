@@ -6202,7 +6202,7 @@ const ROUTES = {
   quotes: { title: 'Quotations', icon: 'docs', group: 'quotations', deps: ['Quotes', 'Users'] },
   customers: { title: 'Customers', icon: 'users', group: 'quotations', deps: ['Quotes', 'Users'] },
   sanitary: { title: 'Sanitaryware', icon: 'box', group: 'catalogue', deps: ['Settings'] },
-  warehouse: { title: 'Warehouse stock', icon: 'box', group: 'catalogue', deps: ['Stock', 'StockMoves', 'Users'] },
+  warehouse: { title: 'Warehouse stock', icon: 'box', group: 'catalogue', deps: ['Stock', 'StockMoves', 'Users', 'DeleteRequests'] },
   products: { title: 'Products', icon: 'box', group: 'catalogue', deps: ['Products', 'Flags'], customer: true },
   flags: { title: 'Error reports', icon: 'flag', group: 'catalogue', deps: ['Flags', 'Products', 'Users'] },
   staff: { title: 'Staff', icon: 'users', group: 'team', deps: ['Users', 'Quotes', 'Activity'], admin: true },
@@ -13235,12 +13235,17 @@ async function printDeskPdf(visits, opts = {}) {
    back: a thumb on a button is not enough.
    ================================================================== */
 
-const DQ_ENTITY = { Visits: 'Guest visit', Attendance: 'Attendance row' };
+const DQ_ENTITY = { Visits: 'Guest visit', Attendance: 'Attendance row', Stock: 'Warehouse item' };
 /** A request nobody has finished with yet — asked for, or waiting on its PIN. */
 const DQ_LIVE = { open: 1, pin_sent: 1 };
 
-function dqRequests() {
+/** Newest first. The two queues share a tab but never a screen: the guest
+    desk's page asks for everything except Stock, the warehouse page asks for
+    Stock alone, so neither shows the other's work. */
+function dqRequests(entity) {
   return [...S.t.DeleteRequests.values()]
+    .filter((r) => (entity === undefined ? true
+      : entity === 'Stock' ? r.entity === 'Stock' : r.entity !== 'Stock'))
     .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
 }
 function dqLive(r) { return !!DQ_LIVE[r.status]; }
@@ -13256,7 +13261,7 @@ function dqPinText(pin) {
 
 PAGES.deskdeletes = {
   render(el) {
-    const all = dqRequests();
+    const all = dqRequests('desk');
     const open = all.filter(dqLive);
     const decided = all.filter((r) => !dqLive(r));
 
@@ -14054,9 +14059,50 @@ function whShort(r) {
 }
 function whIsLow(r) { return Number(r.reorder) > 0 && (Number(r.qty) || 0) <= Number(r.reorder); }
 function whUnit(r, q) { return r.unit === 'piece' ? (q === 1 ? 'piece' : 'pieces') : (q === 1 ? 'box' : 'boxes'); }
+/* Two rows for one thing on the shelf.
+
+   A code is the strong signal: two rows carrying the same code are the same
+   item twice, whatever either one is called. With no code to go on, the same
+   brand, name and size is the next best guess. Neither is proof — sizes and
+   finishes do legitimately repeat — so the app only ever says "possible", and
+   the decision to remove one is still a person's, and still the admin's. */
+function whDupKey(r) {
+  const code = fold(String(r.code || '')).replace(/[^a-z0-9]/g, '');
+  if (code) return 'c:' + code;
+  const soft = [r.brand, r.name, r.size].map((v) => fold(String(v || '')).replace(/[^a-z0-9]/g, '')).join('|');
+  return soft.replace(/\|/g, '') ? 's:' + soft : '';
+}
+/** key -> rows, for keys held by more than one row. */
+function whDupGroups() {
+  const by = new Map();
+  for (const r of S.t.Stock.values()) {
+    const k = whDupKey(r);
+    if (!k) continue;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(r);
+  }
+  const out = new Map();
+  for (const [k, rows] of by) if (rows.length > 1) out.set(k, rows);
+  return out;
+}
+/** stock_id -> how many rows share its identity (always 2 or more). */
+function whDupCount() {
+  const m = new Map();
+  for (const rows of whDupGroups().values()) for (const r of rows) m.set(r.stock_id, rows.length);
+  return m;
+}
 function whStatusWord(r) {
   const q = Number(r.qty) || 0;
   return q <= 0 ? 'Out of stock' : whIsLow(r) ? 'Low' : 'In stock';
+}
+/** stock_id -> the open request against it, if there is one. */
+function whReqByItem() {
+  const m = new Map();
+  if (!S.t.DeleteRequests) return m;
+  for (const r of S.t.DeleteRequests.values()) {
+    if (r.entity === 'Stock' && dqLive(r)) m.set(String(r.entity_id), r);
+  }
+  return m;
 }
 /** Distinct non-empty values of one field, for the filter dropdowns. */
 function whChoices(field) {
@@ -14078,6 +14124,7 @@ function whFilterBits() {
   if (WH.status === 'low') bits.push('at or below reorder');
   if (WH.status === 'out') bits.push('out of stock');
   if (WH.status === 'in') bits.push('in stock');
+  if (WH.status === 'dup') bits.push('possible duplicates only');
   return bits;
 }
 function whFilterText() {
@@ -14094,17 +14141,30 @@ PAGES.warehouse = {
     const rows = whRows();
     const all = [...S.t.Stock.values()];
     const low = all.filter((r) => Number(r.reorder) > 0 && Number(r.qty) <= Number(r.reorder));
+    const dupCount = whDupCount();
+    const dupRows = all.filter((r) => dupCount.has(r.stock_id));
+    const reqBy = whReqByItem();
     setHtml(el, h`<div class="page">
       <div class="page-h"><div><h2>Warehouse stock</h2>
         <div class="sub">What is actually in the godown, tiles and sanitaryware.</div></div>
         <button class="btn primary" data-act="wh-new">${icon('plus')} Add item</button></div>
 
       <div class="kpis mt-16">
-        <div><div class="l">Items tracked</div><div class="v">${numText(all.length)}</div></div>
+        <div><div class="l">Products added</div><div class="v">${numText(all.length)}</div>
+          <div class="d">${all.length === 1 ? 'one item on the list' : 'separate items on the list'}</div></div>
         <div><div class="l">Tile boxes</div><div class="v">${numText(sum(all.filter((r) => r.kind !== 'sanitary'), (r) => Number(r.qty) || 0))}</div></div>
         <div><div class="l">Sanitary pieces</div><div class="v">${numText(sum(all.filter((r) => r.kind === 'sanitary'), (r) => Number(r.qty) || 0))}</div></div>
         <div><div class="l">At or below reorder</div><div class="v" style="${low.length ? 'color:var(--bad)' : ''}">${numText(low.length)}</div></div>
+        ${dupRows.length ? h`<div><div class="l">Possible duplicates</div>
+          <div class="v" style="color:var(--bad)">${numText(dupRows.length)}</div>
+          <div class="d">same code, or same brand, name and size</div></div>` : ''}
       </div>
+
+      ${dupRows.length && WH.status !== 'dup' ? h`<div class="banner warn mt-16">${icon('alert')}<div class="grow">
+        <b>${plural(dupRows.length, 'item looks', 'items look')} entered more than once.</b>
+        Two rows for one product split its count, so neither figure is the real one.
+        Check them before anyone writes an order against either.</div>
+        <button class="btn sm" data-act="wh-show-dups">Show them</button></div>` : ''}
 
       <div class="card mt-16"><div class="card-b">
         <div class="row wrap" style="gap:8px">
@@ -14127,6 +14187,7 @@ PAGES.warehouse = {
             <option value="low" ${WH.status === 'low' ? raw('selected') : ''}>At or below reorder</option>
             <option value="out" ${WH.status === 'out' ? raw('selected') : ''}>Out of stock</option>
             <option value="in" ${WH.status === 'in' ? raw('selected') : ''}>In stock</option>
+            <option value="dup" ${WH.status === 'dup' ? raw('selected') : ''}>Possible duplicates</option>
           </select>
           <select class="input wh-f" data-chg="wh-sort">
             ${Object.keys(WH_SORTS).map((k) => h`<option value="${k}" ${WH.sort === k ? raw('selected') : ''}>Sort: ${WH_SORTS[k][0]}</option>`)}
@@ -14153,8 +14214,12 @@ PAGES.warehouse = {
           ${rows.map((r) => {
             const qty = Number(r.qty) || 0;
             const isLow = Number(r.reorder) > 0 && qty <= Number(r.reorder);
+            const dupN = dupCount.get(r.stock_id) || 0;
+            const req = reqBy.get(String(r.stock_id));
             return h`<tr>
               <td><b>${r.name}</b>${isLow ? h` <span class="badge critical">Low</span>` : ''}
+                ${dupN ? h` <span class="badge warn" title="Another row carries the same code, or the same brand, name and size">${icon('alert', 'sm')} ${dupN}\u00d7</span>` : ''}
+                ${req ? h` <span class="badge">${icon('clock', 'sm')} ${req.status === 'pin_sent' ? 'Approved — finish it' : 'Removal requested'}</span>` : ''}
                 <div class="small muted">${[r.brand, r.code, r.size].filter(Boolean).join(' · ') || (r.kind === 'sanitary' ? 'Sanitaryware' : 'Tile')}</div></td>
               <td class="small">${r.location || '—'}</td>
               <td class="n"><b style="${isLow ? 'color:var(--bad)' : ''}">${numText(qty)}</b>
@@ -14164,23 +14229,34 @@ PAGES.warehouse = {
                 <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="in">In</button>
                 <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="out">Out</button>
                 <button class="btn sm ghost" data-act="wh-edit" data-id="${r.stock_id}">${icon('edit')}</button>
-                ${isAdmin() ? h`<button class="btn sm ghost" data-act="wh-del" data-id="${r.stock_id}"
-                  aria-label="Delete ${r.name}" title="Delete this item — admin only">${icon('trash')}</button>` : ''}
+                ${isAdmin()
+                  ? h`<button class="btn sm ghost" data-act="wh-del" data-id="${r.stock_id}"
+                      aria-label="Delete ${r.name}" title="Delete this item">${icon('trash')}</button>`
+                  : req
+                    ? h`<button class="btn sm ghost" disabled aria-label="Removal already requested for ${r.name}"
+                        title="Already with the admin — see Removal requests below">${icon('clock')}</button>`
+                    : h`<button class="btn sm ghost" data-act="wh-askdel" data-id="${r.stock_id}"
+                        aria-label="Ask the admin to remove ${r.name}"
+                        title="Ask the admin to remove this item">${icon('trash')}</button>`}
               </td></tr>`;
           })}
         </tbody></table>
       </div></div>` : h`<div class="empty mt-16">${all.length ? 'Nothing matches that.' : 'No stock recorded yet — add the first item.'}</div>`}
 
+      ${whRequestsHtml()}
       ${whMovesHtml()}
     </div>`);
   },
-  onData(changed) { if (changed.has('Stock') || changed.has('StockMoves')) renderPage(); },
+  onData(changed) {
+    if (changed.has('Stock') || changed.has('StockMoves') || changed.has('DeleteRequests')) renderPage();
+  },
 };
 
 function whRows() {
   const needle = normalise(WH.q);
   const eq = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
   const sorter = (WH_SORTS[WH.sort] || WH_SORTS.name)[1];
+  const dups = WH.status === 'dup' ? whDupCount() : new Map();
   return [...S.t.Stock.values()]
     .filter((r) => (!WH.kind || (WH.kind === 'sanitary' ? r.kind === 'sanitary' : r.kind !== 'sanitary')))
     .filter((r) => (!WH.brand || eq(r.brand, WH.brand)))
@@ -14190,6 +14266,7 @@ function whRows() {
       const q = Number(r.qty) || 0;
       if (WH.status === 'low') return whIsLow(r);
       if (WH.status === 'out') return q <= 0;
+      if (WH.status === 'dup') return dups.has(r.stock_id);
       return q > 0;
     })
     .filter((r) => !needle || normalise([r.name, r.code, r.brand, r.size, r.location].join(' ')).includes(needle))
@@ -14220,6 +14297,108 @@ CHG['wh-loc'] = (el) => { WH.loc = el.value; renderPage(); };
 CHG['wh-status'] = (el) => { WH.status = el.value; renderPage(); };
 CHG['wh-sort'] = (el) => { WH.sort = el.value; renderPage(); };
 ACT['wh-clear'] = () => { WH.q = ''; WH.kind = ''; WH.brand = ''; WH.loc = ''; WH.status = ''; renderPage(); };
+
+ACT['wh-show-dups'] = () => { WH.status = 'dup'; WH.sort = 'brand'; renderPage(); };
+
+/* ==================================================================
+   Taking an item off the godown list.
+
+   The count in this app is what the showroom quotes against, so a row
+   leaving it is not a tidy-up — it is a figure disappearing. The admin
+   decides. Everyone else asks, and says why.
+
+   This reuses the approval machinery the guest desk already runs on:
+   the floor raises a request, the admin reads the reason and releases
+   a six-digit PIN, and the person who asked types it back to finish.
+   Two people, two deliberate acts, one row that cannot come back.
+   ================================================================== */
+
+/** The floor asking. Nothing is removed here — this only raises the request. */
+ACT['wh-askdel'] = (el) => {
+  const row = S.t.Stock.get(el.dataset.id);
+  if (!row) return;
+  const dupN = whDupCount().get(row.stock_id) || 0;
+  const qty = Number(row.qty) || 0;
+  const unit = row.unit === 'piece' ? 'pieces' : 'boxes';
+  const m = openModal({
+    title: 'Ask to remove ' + row.name, size: 'narrow',
+    body: h`<div class="grid g-1">
+      <div class="banner info" style="margin:0">${icon('shield')}<div class="grow">
+        <b>The main admin decides this.</b> Your request goes to them with your reason.
+        If they agree they send you a PIN, and you type it back here to finish — nothing leaves
+        the Google Sheet until then.</div></div>
+      <div class="small muted">${[row.brand, row.code, row.size].filter(Boolean).join(' \u00b7 ') || (row.kind === 'sanitary' ? 'Sanitaryware' : 'Tile')}
+        ${row.location ? ` \u00b7 ${row.location}` : ''}</div>
+      ${dupN ? h`<div class="banner warn" style="margin:0">${icon('alert')}<div class="grow">
+        <b>${dupN} rows carry this same identity.</b> If this is the copy, say so below — that is the
+        clearest reason there is, and the admin can check it in one look.</div></div>` : ''}
+      ${qty ? h`<div class="banner warn" style="margin:0">${icon('box')}<div class="grow">
+        It still shows <b>${numText(qty)} ${unit}</b> in the godown. If the stock is gone but the item
+        is not, use <b>Out</b> or a recount instead — that leaves a trail, and this does not.</div></div>` : ''}
+      <label class="field"><span>Why should it go? <span class="hint">the admin reads this</span></span>
+        <textarea class="input" id="wh-ask-why" rows="3" placeholder="e.g. Duplicate of the same tile, added twice on 3 Dec"></textarea></label>
+    </div>`,
+    foot: h`<button class="btn" data-close-m>Cancel</button>
+      <button class="btn primary" id="wh-ask-go">${icon('shield')} Send the request</button>`,
+  });
+  $('#wh-ask-go', m.el).onclick = async (ev) => {
+    const btn = ev.currentTarget;
+    const reason = String(($('#wh-ask-why', m.el) || {}).value || '').trim();
+    if (!reason) { toast('Say why it should go — the admin decides on that.', 'bad'); return; }
+    busy(btn, true, 'Sending\u2026');
+    try {
+      const res = await write('requestDelete', { entity: 'Stock', entity_id: row.stock_id, reason });
+      if (res && res.request) applyRecord('DeleteRequests', res.request);
+      m.close();
+      toast(res && res.duplicate
+        ? 'That item is already waiting with the admin.'
+        : `Sent. ${row.name} stays on the list until the admin agrees.`, 'good', 6000);
+      renderPage();
+    } catch (e) {
+      busy(btn, false);
+      toast(dqOldScript(e), 'bad', 10000);
+    }
+  };
+};
+
+/** The queue, on the page where the items are. The admin sees every request
+    and decides; everyone else sees their own and finishes the approved ones. */
+function whRequestsHtml() {
+  if (!S.t.DeleteRequests) return '';
+  const all = dqRequests('Stock');
+  const live = all.filter(dqLive);
+
+  if (isAdmin()) {
+    const done = all.filter((r) => !dqLive(r)).slice(0, 8);
+    if (!all.length) return '';
+    return h`<div class="card mt-16">
+      <div class="card-h"><h3>${icon('shield')} Removal requests</h3>
+        <span class="sub">nothing leaves the godown list until you agree</span>
+        <span class="grow"></span><span class="badge ${live.length ? 'critical' : ''}">${numText(live.length)} waiting</span></div>
+      ${live.length ? h`<div class="dq-list">${live.map(dqOpenCard)}</div>`
+        : h`<div class="empty">${icon('check')}<b>Nothing is waiting</b>When the floor asks for an item to go, it appears here with their reason.</div>`}
+      ${done.length ? h`<div class="card-b" style="padding-top:0">
+        <div class="small muted" style="margin:12px 0 8px">Recently decided</div>
+        <div class="dq-list">${done.map(dqDoneCard)}</div></div>` : ''}
+    </div>`;
+  }
+
+  const mineAll = all.filter((r) => String(r.raised_by) === String(S.me.staff_id));
+  const mineLive = mineAll.filter(dqLive);
+  const mineDone = mineAll.filter((r) => !dqLive(r)).slice(0, 5);
+  if (!mineAll.length) return '';
+  return h`<div class="card mt-16">
+    <div class="card-h"><h3>${icon('shield')} Your removal requests</h3>
+      <span class="sub">the admin approves, you finish it</span>
+      <span class="grow"></span><span class="badge ${mineLive.length ? 'warn' : ''}">${numText(mineLive.length)} open</span></div>
+    ${mineLive.length ? h`<div class="dq-list">${mineLive.map(dqMineCard)}</div>`
+      : h`<div class="empty">${icon('check')}<b>Nothing of yours is waiting</b>Everything you asked for has been decided.</div>`}
+    ${mineDone.length ? h`<div class="card-b" style="padding-top:0">
+      <div class="small muted" style="margin:12px 0 8px">Already decided</div>
+      <div class="dq-list">${mineDone.map(dqDoneCard)}</div></div>` : ''}
+  </div>`;
+}
+
 
 /* ==================================================================
    Taking the list off the screen — spreadsheet or paper.

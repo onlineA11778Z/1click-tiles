@@ -198,7 +198,7 @@ const SYNC_TABLES = ['Settings', 'Users', 'Products', 'Quotes', 'Edits', 'Flags'
 /* Which tabs a role may sync at all. Reception never receives a price or a
    quotation; the sales floor never receives a guest's phone number. */
 const DESK_TABLES = ['Settings', 'Users', 'Activity', 'Visits', 'Attendance', 'DeleteRequests', 'Brands', 'QrProducts', 'Scans'];
-const SALES_TABLES = ['Settings', 'Users', 'Products', 'Quotes', 'Edits', 'Flags', 'Activity', 'Stock', 'StockMoves', 'Brands', 'QrProducts'];
+const SALES_TABLES = ['Settings', 'Users', 'Products', 'Quotes', 'Edits', 'Flags', 'Activity', 'Stock', 'StockMoves', 'Brands', 'QrProducts', 'DeleteRequests'];
 const ROLE_TABLES = {
   admin: SYNC_TABLES.slice(),
   coadmin: SALES_TABLES.slice(),
@@ -418,7 +418,12 @@ const SALES_ACTIONS = {
   saveStock: 1, moveStock: 1, deleteStock: 1,
 };
 /** The guest desk. The sales floor is refused these. */
-const DESK_ACTIONS = { saveVisit: 1, saveAttendance: 1, requestDelete: 1, decideDelete: 1, sendDeletePin: 1 };
+/* Purely the desk's. The three deletion actions used to sit here too, but
+   they now carry both queues — a guest record and a warehouse item — so each
+   gates itself: requestDelete by the entity asked for, sendDeletePin by the
+   admin alone, and decideDelete by the admin or the one person who raised it.
+   A blanket wall here would have shut the sales floor out of its own godown. */
+const DESK_ACTIONS = { saveVisit: 1, saveAttendance: 1 };
 /** The QR workshop: reception builds it, the admin oversees it. The sales
     floor reads the result through sync and writes none of it. */
 const QR_ACTIONS = { saveBrand: 1, saveQrProduct: 1, deleteQrProduct: 1, markQrPrinted: 1, scanPriceTag: 1 };
@@ -997,8 +1002,16 @@ function canSee_(name, r, me) {
   // The guest desk and the sales floor are walled off from each other. This
   // repeats what ROLE_TABLES already does on sync, on purpose: a bug in one
   // should not be enough to leak a guest list or a price.
-  if (name === 'Visits' || name === 'Attendance' || name === 'DeleteRequests') {
+  if (name === 'Visits' || name === 'Attendance') {
     return isReception_(me) || isAdminRole_(me);
+  }
+  // One request tab, two walled-off queues. A warehouse request is the sales
+  // floor's; a guest request is the desk's. The admin decides on both, so the
+  // admin sees both. Nobody else crosses.
+  if (name === 'DeleteRequests') {
+    if (isAdminRole_(me)) return true;
+    if (r.entity === 'Stock') return isSales_(me);
+    return isReception_(me);
   }
   if (name === 'Stock' || name === 'StockMoves') return isSales_(me);
   // The QR workshop is reception's own work. A price tag hangs on the shelf
@@ -1911,14 +1924,20 @@ function stockMoveRow_(me, rev, item, move, qty, before, after, note) {
 /* ---------------------------------------------------------------------
  * Deleting a guest record. The desk asks; only the main admin agrees.
  * ------------------------------------------------------------------- */
-const DELETABLE = { Visits: 'visit_id', Attendance: 'att_id' };
+const DELETABLE = { Visits: 'visit_id', Attendance: 'att_id', Stock: 'stock_id' };
 
 function act_requestDelete(req, me) {
-  recGate_(me);
   const entity = String(req.entity || '');
+  // The guest desk asks about guests; the sales floor asks about the godown.
+  // Neither can raise a request against the other's records.
+  if (entity === 'Stock') {
+    if (!isSales_(me)) throw fail_('PERM', 'The warehouse is for the sales floor and the admin only.');
+  } else {
+    recGate_(me);
+  }
   const id = String(req.entity_id || '').trim();
   const reason = String(req.reason || '').trim().slice(0, 500);
-  if (!DELETABLE[entity]) throw fail_('VALIDATION', 'Only a guest visit or an attendance row can be removed this way.');
+  if (!DELETABLE[entity]) throw fail_('VALIDATION', 'Only a guest visit, an attendance row or a warehouse item can be removed this way.');
   if (!id) throw fail_('VALIDATION', 'Nothing was selected.');
   if (!reason) throw fail_('VALIDATION', 'Say why this record should go — the admin decides on that.');
   return withLock_(function () {
@@ -1934,7 +1953,14 @@ function act_requestDelete(req, me) {
       req_id: 'DR-' + pad_(nextSeq_('SEQ_DELREQ'), 4),
       date: st.date, time: st.time, timestamp: st.iso,
       entity: entity, entity_id: id,
-      label: entity === 'Visits' ? (row.name || '') + ' · ' + (row.code || '') + ' · ' + (row.date || '') : (row.name || '') + ' · ' + (row.date || ''),
+      label: entity === 'Visits'
+        ? (row.name || '') + ' · ' + (row.code || '') + ' · ' + (row.date || '')
+        : entity === 'Stock'
+          // What is on the shelf, said the way the shelf says it: the count
+          // belongs here because approving this throws it away with the row.
+          ? [row.name || '', row.brand || '', row.code || '',
+             (Number(row.qty) || 0) + ' ' + (row.unit === 'piece' ? 'pcs' : 'box')].filter(String).join(' · ')
+          : (row.name || '') + ' · ' + (row.date || ''),
       reason: reason, status: 'open',
       raised_by: me.staff_id, raised_by_name: me.name,
       decided_by: '', decided_by_name: '', decided_at: '', decision_note: '', _rev: rev,
