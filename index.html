@@ -705,11 +705,6 @@ body.customer .sidebar .staff-only { display: none !important; }
 }
 body.customer .customer-band { display: flex; }
 
-/* Warehouse filter bar — six controls that must not each grab a whole row. */
-.wh-f { flex: 1 1 165px; min-width: 150px; max-width: 230px; }
-@media (max-width: 560px) { .wh-f { flex: 1 1 calc(50% - 4px); max-width: none; } }
-.pr tfoot td { font-size: 10px; }
-
 /* ---------- Print: only the quotation ---------- */
 #print-root { display: none; }
 @page { size: A4; margin: 11mm 11mm 12mm; }
@@ -4279,6 +4274,17 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
 .qu-shot figcaption { padding: 5px 8px 0; font-size: 11px; color: var(--muted); text-align: center;
   min-height: 16px; }
 .qu-acts { display: flex; gap: 5px; align-items: center; justify-content: center; padding: 6px; }
+/* the camera window */
+.scanbox { position: relative; border-radius: 14px; overflow: hidden; background: #0b1222;
+  aspect-ratio: 4 / 3; display: grid; place-items: center; }
+.scanbox video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-ret { position: absolute; inset: 14% 12%; border: 2px solid rgba(255,255,255,.9);
+  border-radius: 12px; box-shadow: 0 0 0 2000px rgba(0,0,0,.28); pointer-events: none; }
+.scan-msg { position: absolute; left: 0; right: 0; bottom: 0; padding: 7px 10px;
+  background: #0b1222cc; color: #fff; font-size: 12px; text-align: center; }
+.card.hit { margin-bottom: 8px; }
+.hit-code { font-family: var(--mono); font-weight: 800; font-size: 19px; letter-spacing: .4px;
+  color: var(--accent, #2563eb); line-height: 1.15; margin-bottom: 2px; word-break: break-all; }
 .scan-dots { display: inline-flex; gap: 3px; }
 .scan-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--qr-blue); display: block; animation: dotBounce 1.1s infinite; }
 .scan-dots i:nth-child(2) { animation-delay: .15s; } .scan-dots i:nth-child(3) { animation-delay: .3s; }
@@ -4321,7 +4327,12 @@ h1, h2, h3, .kpi .v, .td-kpi .v, .brandbar .name {
 .qr-tag .wm { font-weight: 800; font-size: 7.5pt; letter-spacing: .2pt; color: #2563eb;
   line-height: 1; margin: -0.6mm 0 -0.3mm; white-space: nowrap; }
 .qr-tag svg { width: 26mm; height: 26mm; display: block; }
-.qr-tag .cd { font-family: var(--mono); font-weight: 700; font-size: 8.5pt; letter-spacing: .3pt; color: #000; line-height: 1.1; }
+/* Brand codes here run from 3 to 27 characters. The long ones step down a
+   size rather than wrap or run off the tag. */
+.qr-tag .cd { font-family: var(--mono); font-weight: 700; font-size: 8.5pt; letter-spacing: .3pt; color: #000;
+  line-height: 1.1; max-width: 43mm; word-break: break-all; }
+.qr-tag .cd-sm { font-size: 7pt; letter-spacing: .1pt; }
+.qr-tag .cd-xs { font-size: 5.8pt; letter-spacing: 0; }
 .qr-tag .nm { font-size: 6pt; color: #444; max-width: 41mm; line-height: 1.15;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @page { size: A4; margin: 10mm; }
@@ -6202,7 +6213,7 @@ const ROUTES = {
   quotes: { title: 'Quotations', icon: 'docs', group: 'quotations', deps: ['Quotes', 'Users'] },
   customers: { title: 'Customers', icon: 'users', group: 'quotations', deps: ['Quotes', 'Users'] },
   sanitary: { title: 'Sanitaryware', icon: 'box', group: 'catalogue', deps: ['Settings'] },
-  warehouse: { title: 'Warehouse stock', icon: 'box', group: 'catalogue', deps: ['Stock', 'StockMoves', 'Users', 'DeleteRequests'] },
+  warehouse: { title: 'Warehouse stock', icon: 'box', group: 'catalogue', deps: ['Stock', 'StockMoves', 'Users'] },
   products: { title: 'Products', icon: 'box', group: 'catalogue', deps: ['Products', 'Flags'], customer: true },
   flags: { title: 'Error reports', icon: 'flag', group: 'catalogue', deps: ['Flags', 'Products', 'Users'] },
   staff: { title: 'Staff', icon: 'users', group: 'team', deps: ['Users', 'Quotes', 'Activity'], admin: true },
@@ -6300,6 +6311,7 @@ function renderShell() {
           <label class="top-search" title="Search tiles (press /)">${icon('search', 'sm')}<input id="top-search" type="search" placeholder="Search design, series or size…" autocomplete="off" data-inp="top-search"><kbd>/</kbd></label>
           <div class="top-actions">
             <button class="sync-pill" id="sync-pill" data-act="goto" data-page="sync"></button>
+            <button class="icon-btn staff-only" data-act="qr-scan" title="Scan a shelf tag" aria-label="Scan a tag">${icon('qr')}</button>
             <button class="icon-btn staff-only" data-act="enter-customer" title="Customer view (hides DP and margin)" aria-label="Customer view">${icon('eye')}</button>
             <button class="icon-btn" data-act="toggle-theme" title="Light / dark" aria-label="Toggle theme">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
             <div style="position:relative" class="staff-only"><button class="icon-btn" data-act="toggle-notif" aria-label="Notifications" id="bell"></button><div id="notif"></div></div>
@@ -13235,17 +13247,12 @@ async function printDeskPdf(visits, opts = {}) {
    back: a thumb on a button is not enough.
    ================================================================== */
 
-const DQ_ENTITY = { Visits: 'Guest visit', Attendance: 'Attendance row', Stock: 'Warehouse item' };
+const DQ_ENTITY = { Visits: 'Guest visit', Attendance: 'Attendance row' };
 /** A request nobody has finished with yet — asked for, or waiting on its PIN. */
 const DQ_LIVE = { open: 1, pin_sent: 1 };
 
-/** Newest first. The two queues share a tab but never a screen: the guest
-    desk's page asks for everything except Stock, the warehouse page asks for
-    Stock alone, so neither shows the other's work. */
-function dqRequests(entity) {
+function dqRequests() {
   return [...S.t.DeleteRequests.values()]
-    .filter((r) => (entity === undefined ? true
-      : entity === 'Stock' ? r.entity === 'Stock' : r.entity !== 'Stock'))
     .sort((a, b) => String(b.timestamp || '').localeCompare(String(a.timestamp || '')));
 }
 function dqLive(r) { return !!DQ_LIVE[r.status]; }
@@ -13261,7 +13268,7 @@ function dqPinText(pin) {
 
 PAGES.deskdeletes = {
   render(el) {
-    const all = dqRequests('desk');
+    const all = dqRequests();
     const open = all.filter(dqLive);
     const decided = all.filter((r) => !dqLive(r));
 
@@ -14043,167 +14050,35 @@ function addPieceLine(p, room, qty) {
    became and who did it. That is what makes a disputed figure answerable.
    ================================================================== */
 
-const WH = { q: '', kind: '', brand: '', loc: '', status: '', sort: 'name' };
-const WH_SORTS = {
-  name:  ['Name (A\u2013Z)',          (a, b) => String(a.name).localeCompare(String(b.name))],
-  qtyup: ['Stock: low to high',   (a, b) => (Number(a.qty) || 0) - (Number(b.qty) || 0)],
-  qtydn: ['Stock: high to low',   (a, b) => (Number(b.qty) || 0) - (Number(a.qty) || 0)],
-  short: ['Shortfall: worst first', (a, b) => whShort(b) - whShort(a)],
-  brand: ['Brand',                (a, b) => String(a.brand || '~').localeCompare(String(b.brand || '~'))],
-  loc:   ['Where in the godown',  (a, b) => String(a.location || '~').localeCompare(String(b.location || '~'))],
-};
-/** How many short of the reorder level. 0 when no level is set or the level is met. */
-function whShort(r) {
-  const re = Number(r.reorder) || 0;
-  return re > 0 ? Math.max(0, re - (Number(r.qty) || 0)) : 0;
-}
-function whIsLow(r) { return Number(r.reorder) > 0 && (Number(r.qty) || 0) <= Number(r.reorder); }
-function whUnit(r, q) { return r.unit === 'piece' ? (q === 1 ? 'piece' : 'pieces') : (q === 1 ? 'box' : 'boxes'); }
-/* Two rows for one thing on the shelf.
-
-   A code is the strong signal: two rows carrying the same code are the same
-   item twice, whatever either one is called. With no code to go on, the same
-   brand, name and size is the next best guess. Neither is proof — sizes and
-   finishes do legitimately repeat — so the app only ever says "possible", and
-   the decision to remove one is still a person's, and still the admin's. */
-function whDupKey(r) {
-  const code = fold(String(r.code || '')).replace(/[^a-z0-9]/g, '');
-  if (code) return 'c:' + code;
-  const soft = [r.brand, r.name, r.size].map((v) => fold(String(v || '')).replace(/[^a-z0-9]/g, '')).join('|');
-  return soft.replace(/\|/g, '') ? 's:' + soft : '';
-}
-/** key -> rows, for keys held by more than one row. */
-function whDupGroups() {
-  const by = new Map();
-  for (const r of S.t.Stock.values()) {
-    const k = whDupKey(r);
-    if (!k) continue;
-    if (!by.has(k)) by.set(k, []);
-    by.get(k).push(r);
-  }
-  const out = new Map();
-  for (const [k, rows] of by) if (rows.length > 1) out.set(k, rows);
-  return out;
-}
-/** stock_id -> how many rows share its identity (always 2 or more). */
-function whDupCount() {
-  const m = new Map();
-  for (const rows of whDupGroups().values()) for (const r of rows) m.set(r.stock_id, rows.length);
-  return m;
-}
-function whStatusWord(r) {
-  const q = Number(r.qty) || 0;
-  return q <= 0 ? 'Out of stock' : whIsLow(r) ? 'Low' : 'In stock';
-}
-/** stock_id -> the open request against it, if there is one. */
-function whReqByItem() {
-  const m = new Map();
-  if (!S.t.DeleteRequests) return m;
-  for (const r of S.t.DeleteRequests.values()) {
-    if (r.entity === 'Stock' && dqLive(r)) m.set(String(r.entity_id), r);
-  }
-  return m;
-}
-/** Distinct non-empty values of one field, for the filter dropdowns. */
-function whChoices(field) {
-  const seen = new Map();
-  for (const r of S.t.Stock.values()) {
-    const v = String(r[field] || '').trim();
-    if (v && !seen.has(v.toLowerCase())) seen.set(v.toLowerCase(), v);
-  }
-  return [...seen.values()].sort((a, b) => a.localeCompare(b));
-}
-/** The filters in words \u2014 shown under the bar, and printed on the PDF so a
-    sheet left on a desk still says what it is a list of. */
-function whFilterBits() {
-  const bits = [];
-  if (WH.q) bits.push('matching \u201c' + WH.q + '\u201d');
-  if (WH.kind) bits.push(WH.kind === 'sanitary' ? 'sanitaryware only' : 'tiles only');
-  if (WH.brand) bits.push('brand ' + WH.brand);
-  if (WH.loc) bits.push('at ' + WH.loc);
-  if (WH.status === 'low') bits.push('at or below reorder');
-  if (WH.status === 'out') bits.push('out of stock');
-  if (WH.status === 'in') bits.push('in stock');
-  if (WH.status === 'dup') bits.push('possible duplicates only');
-  return bits;
-}
-function whFilterText() {
-  const bits = whFilterBits();
-  return bits.length ? bits.join(' \u00b7 ') : 'no filters \u2014 everything in the godown';
-}
-function whFileTag() {
-  const bits = [WH.kind, WH.brand, WH.loc, WH.status].filter(Boolean).join('-');
-  return (bits ? '-' + bits : '').replace(/[^\w-]+/g, '-').replace(/-+/g, '-').toLowerCase();
-}
+const WH = { kind: '', q: '', low: false };
 
 PAGES.warehouse = {
   render(el) {
     const rows = whRows();
     const all = [...S.t.Stock.values()];
     const low = all.filter((r) => Number(r.reorder) > 0 && Number(r.qty) <= Number(r.reorder));
-    const dupCount = whDupCount();
-    const dupRows = all.filter((r) => dupCount.has(r.stock_id));
-    const reqBy = whReqByItem();
     setHtml(el, h`<div class="page">
       <div class="page-h"><div><h2>Warehouse stock</h2>
         <div class="sub">What is actually in the godown, tiles and sanitaryware.</div></div>
         <button class="btn primary" data-act="wh-new">${icon('plus')} Add item</button></div>
 
       <div class="kpis mt-16">
-        <div><div class="l">Products added</div><div class="v">${numText(all.length)}</div>
-          <div class="d">${all.length === 1 ? 'one item on the list' : 'separate items on the list'}</div></div>
+        <div><div class="l">Items tracked</div><div class="v">${numText(all.length)}</div></div>
         <div><div class="l">Tile boxes</div><div class="v">${numText(sum(all.filter((r) => r.kind !== 'sanitary'), (r) => Number(r.qty) || 0))}</div></div>
         <div><div class="l">Sanitary pieces</div><div class="v">${numText(sum(all.filter((r) => r.kind === 'sanitary'), (r) => Number(r.qty) || 0))}</div></div>
         <div><div class="l">At or below reorder</div><div class="v" style="${low.length ? 'color:var(--bad)' : ''}">${numText(low.length)}</div></div>
-        ${dupRows.length ? h`<div><div class="l">Possible duplicates</div>
-          <div class="v" style="color:var(--bad)">${numText(dupRows.length)}</div>
-          <div class="d">same code, or same brand, name and size</div></div>` : ''}
       </div>
-
-      ${dupRows.length && WH.status !== 'dup' ? h`<div class="banner warn mt-16">${icon('alert')}<div class="grow">
-        <b>${plural(dupRows.length, 'item looks', 'items look')} entered more than once.</b>
-        Two rows for one product split its count, so neither figure is the real one.
-        Check them before anyone writes an order against either.</div>
-        <button class="btn sm" data-act="wh-show-dups">Show them</button></div>` : ''}
 
       <div class="card mt-16"><div class="card-b">
         <div class="row wrap" style="gap:8px">
-          <input class="input grow" data-inp="wh-q" placeholder="Search name, code, brand or rack…" value="${WH.q}">
-          <select class="input wh-f" data-chg="wh-kind">
+          <input class="input grow" data-inp="wh-q" placeholder="Search name, code or brand…" value="${WH.q}">
+          <select class="input" data-chg="wh-kind" style="max-width:190px">
             <option value="" ${WH.kind === '' ? raw('selected') : ''}>Everything</option>
             <option value="tile" ${WH.kind === 'tile' ? raw('selected') : ''}>Tiles only</option>
             <option value="sanitary" ${WH.kind === 'sanitary' ? raw('selected') : ''}>Sanitaryware only</option>
           </select>
-          <select class="input wh-f" data-chg="wh-brand">
-            <option value="">Every brand</option>
-            ${whChoices('brand').map((b) => h`<option value="${b}" ${WH.brand === b ? raw('selected') : ''}>${b}</option>`)}
-          </select>
-          <select class="input wh-f" data-chg="wh-loc">
-            <option value="">Anywhere</option>
-            ${whChoices('location').map((b) => h`<option value="${b}" ${WH.loc === b ? raw('selected') : ''}>${b}</option>`)}
-          </select>
-          <select class="input wh-f" data-chg="wh-status">
-            <option value="" ${WH.status === '' ? raw('selected') : ''}>Any stock level</option>
-            <option value="low" ${WH.status === 'low' ? raw('selected') : ''}>At or below reorder</option>
-            <option value="out" ${WH.status === 'out' ? raw('selected') : ''}>Out of stock</option>
-            <option value="in" ${WH.status === 'in' ? raw('selected') : ''}>In stock</option>
-            <option value="dup" ${WH.status === 'dup' ? raw('selected') : ''}>Possible duplicates</option>
-          </select>
-          <select class="input wh-f" data-chg="wh-sort">
-            ${Object.keys(WH_SORTS).map((k) => h`<option value="${k}" ${WH.sort === k ? raw('selected') : ''}>Sort: ${WH_SORTS[k][0]}</option>`)}
-          </select>
-        </div>
-        <div class="row between wrap mt-12" style="gap:8px">
-          <div class="small muted">
-            Showing <b>${numText(rows.length)}</b> of ${numText(all.length)} items · ${whFilterText()}
-            ${whFilterBits().length ? h` · <a href="javascript:void 0" data-act="wh-clear">Clear filters</a>` : ''}
-          </div>
-          <div class="row" style="gap:8px">
-            <button class="btn sm" data-act="wh-csv" ${rows.length ? '' : raw('disabled')}
-              title="Spreadsheet of exactly the ${numText(rows.length)} items listed below">${icon('download')} CSV</button>
-            <button class="btn sm" data-act="wh-pdf" ${rows.length ? '' : raw('disabled')}
-              title="Printable sheet of exactly the ${numText(rows.length)} items listed below">${icon('print')} PDF</button>
-          </div>
+          <label class="toggle"><input type="checkbox" data-chg="wh-low" ${WH.low ? raw('checked') : ''}><span class="sw"></span>
+            <span>Only low stock</span></label>
         </div>
       </div></div>
 
@@ -14214,12 +14089,8 @@ PAGES.warehouse = {
           ${rows.map((r) => {
             const qty = Number(r.qty) || 0;
             const isLow = Number(r.reorder) > 0 && qty <= Number(r.reorder);
-            const dupN = dupCount.get(r.stock_id) || 0;
-            const req = reqBy.get(String(r.stock_id));
             return h`<tr>
               <td><b>${r.name}</b>${isLow ? h` <span class="badge critical">Low</span>` : ''}
-                ${dupN ? h` <span class="badge warn" title="Another row carries the same code, or the same brand, name and size">${icon('alert', 'sm')} ${dupN}\u00d7</span>` : ''}
-                ${req ? h` <span class="badge">${icon('clock', 'sm')} ${req.status === 'pin_sent' ? 'Approved — finish it' : 'Removal requested'}</span>` : ''}
                 <div class="small muted">${[r.brand, r.code, r.size].filter(Boolean).join(' · ') || (r.kind === 'sanitary' ? 'Sanitaryware' : 'Tile')}</div></td>
               <td class="small">${r.location || '—'}</td>
               <td class="n"><b style="${isLow ? 'color:var(--bad)' : ''}">${numText(qty)}</b>
@@ -14229,48 +14100,26 @@ PAGES.warehouse = {
                 <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="in">In</button>
                 <button class="btn sm" data-act="wh-move" data-id="${r.stock_id}" data-d="out">Out</button>
                 <button class="btn sm ghost" data-act="wh-edit" data-id="${r.stock_id}">${icon('edit')}</button>
-                ${isAdmin()
-                  ? h`<button class="btn sm ghost" data-act="wh-del" data-id="${r.stock_id}"
-                      aria-label="Delete ${r.name}" title="Delete this item">${icon('trash')}</button>`
-                  : req
-                    ? h`<button class="btn sm ghost" disabled aria-label="Removal already requested for ${r.name}"
-                        title="Already with the admin — see Removal requests below">${icon('clock')}</button>`
-                    : h`<button class="btn sm ghost" data-act="wh-askdel" data-id="${r.stock_id}"
-                        aria-label="Ask the admin to remove ${r.name}"
-                        title="Ask the admin to remove this item">${icon('trash')}</button>`}
+                ${isAdmin() ? h`<button class="btn sm ghost" data-act="wh-del" data-id="${r.stock_id}"
+                  aria-label="Delete ${r.name}" title="Delete this item — admin only">${icon('trash')}</button>` : ''}
               </td></tr>`;
           })}
         </tbody></table>
       </div></div>` : h`<div class="empty mt-16">${all.length ? 'Nothing matches that.' : 'No stock recorded yet — add the first item.'}</div>`}
 
-      ${whRequestsHtml()}
       ${whMovesHtml()}
     </div>`);
   },
-  onData(changed) {
-    if (changed.has('Stock') || changed.has('StockMoves') || changed.has('DeleteRequests')) renderPage();
-  },
+  onData(changed) { if (changed.has('Stock') || changed.has('StockMoves')) renderPage(); },
 };
 
 function whRows() {
   const needle = normalise(WH.q);
-  const eq = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-  const sorter = (WH_SORTS[WH.sort] || WH_SORTS.name)[1];
-  const dups = WH.status === 'dup' ? whDupCount() : new Map();
   return [...S.t.Stock.values()]
     .filter((r) => (!WH.kind || (WH.kind === 'sanitary' ? r.kind === 'sanitary' : r.kind !== 'sanitary')))
-    .filter((r) => (!WH.brand || eq(r.brand, WH.brand)))
-    .filter((r) => (!WH.loc || eq(r.location, WH.loc)))
-    .filter((r) => {
-      if (!WH.status) return true;
-      const q = Number(r.qty) || 0;
-      if (WH.status === 'low') return whIsLow(r);
-      if (WH.status === 'out') return q <= 0;
-      if (WH.status === 'dup') return dups.has(r.stock_id);
-      return q > 0;
-    })
+    .filter((r) => (!WH.low || (Number(r.reorder) > 0 && Number(r.qty) <= Number(r.reorder))))
     .filter((r) => !needle || normalise([r.name, r.code, r.brand, r.size, r.location].join(' ')).includes(needle))
-    .sort((a, b) => sorter(a, b) || String(a.name).localeCompare(String(b.name)));
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
 }
 
 function whMovesHtml() {
@@ -14292,204 +14141,7 @@ function whMovesHtml() {
 
 INP['wh-q'] = debounce((el) => { WH.q = el.value; renderPage(); }, 200);
 CHG['wh-kind'] = (el) => { WH.kind = el.value; renderPage(); };
-CHG['wh-brand'] = (el) => { WH.brand = el.value; renderPage(); };
-CHG['wh-loc'] = (el) => { WH.loc = el.value; renderPage(); };
-CHG['wh-status'] = (el) => { WH.status = el.value; renderPage(); };
-CHG['wh-sort'] = (el) => { WH.sort = el.value; renderPage(); };
-ACT['wh-clear'] = () => { WH.q = ''; WH.kind = ''; WH.brand = ''; WH.loc = ''; WH.status = ''; renderPage(); };
-
-ACT['wh-show-dups'] = () => { WH.status = 'dup'; WH.sort = 'brand'; renderPage(); };
-
-/* ==================================================================
-   Taking an item off the godown list.
-
-   The count in this app is what the showroom quotes against, so a row
-   leaving it is not a tidy-up — it is a figure disappearing. The admin
-   decides. Everyone else asks, and says why.
-
-   This reuses the approval machinery the guest desk already runs on:
-   the floor raises a request, the admin reads the reason and releases
-   a six-digit PIN, and the person who asked types it back to finish.
-   Two people, two deliberate acts, one row that cannot come back.
-   ================================================================== */
-
-/** The floor asking. Nothing is removed here — this only raises the request. */
-ACT['wh-askdel'] = (el) => {
-  const row = S.t.Stock.get(el.dataset.id);
-  if (!row) return;
-  const dupN = whDupCount().get(row.stock_id) || 0;
-  const qty = Number(row.qty) || 0;
-  const unit = row.unit === 'piece' ? 'pieces' : 'boxes';
-  const m = openModal({
-    title: 'Ask to remove ' + row.name, size: 'narrow',
-    body: h`<div class="grid g-1">
-      <div class="banner info" style="margin:0">${icon('shield')}<div class="grow">
-        <b>The main admin decides this.</b> Your request goes to them with your reason.
-        If they agree they send you a PIN, and you type it back here to finish — nothing leaves
-        the Google Sheet until then.</div></div>
-      <div class="small muted">${[row.brand, row.code, row.size].filter(Boolean).join(' \u00b7 ') || (row.kind === 'sanitary' ? 'Sanitaryware' : 'Tile')}
-        ${row.location ? ` \u00b7 ${row.location}` : ''}</div>
-      ${dupN ? h`<div class="banner warn" style="margin:0">${icon('alert')}<div class="grow">
-        <b>${dupN} rows carry this same identity.</b> If this is the copy, say so below — that is the
-        clearest reason there is, and the admin can check it in one look.</div></div>` : ''}
-      ${qty ? h`<div class="banner warn" style="margin:0">${icon('box')}<div class="grow">
-        It still shows <b>${numText(qty)} ${unit}</b> in the godown. If the stock is gone but the item
-        is not, use <b>Out</b> or a recount instead — that leaves a trail, and this does not.</div></div>` : ''}
-      <label class="field"><span>Why should it go? <span class="hint">the admin reads this</span></span>
-        <textarea class="input" id="wh-ask-why" rows="3" placeholder="e.g. Duplicate of the same tile, added twice on 3 Dec"></textarea></label>
-    </div>`,
-    foot: h`<button class="btn" data-close-m>Cancel</button>
-      <button class="btn primary" id="wh-ask-go">${icon('shield')} Send the request</button>`,
-  });
-  $('#wh-ask-go', m.el).onclick = async (ev) => {
-    const btn = ev.currentTarget;
-    const reason = String(($('#wh-ask-why', m.el) || {}).value || '').trim();
-    if (!reason) { toast('Say why it should go — the admin decides on that.', 'bad'); return; }
-    busy(btn, true, 'Sending\u2026');
-    try {
-      const res = await write('requestDelete', { entity: 'Stock', entity_id: row.stock_id, reason });
-      if (res && res.request) applyRecord('DeleteRequests', res.request);
-      m.close();
-      toast(res && res.duplicate
-        ? 'That item is already waiting with the admin.'
-        : `Sent. ${row.name} stays on the list until the admin agrees.`, 'good', 6000);
-      renderPage();
-    } catch (e) {
-      busy(btn, false);
-      toast(dqOldScript(e), 'bad', 10000);
-    }
-  };
-};
-
-/** The queue, on the page where the items are. The admin sees every request
-    and decides; everyone else sees their own and finishes the approved ones. */
-function whRequestsHtml() {
-  if (!S.t.DeleteRequests) return '';
-  const all = dqRequests('Stock');
-  const live = all.filter(dqLive);
-
-  if (isAdmin()) {
-    const done = all.filter((r) => !dqLive(r)).slice(0, 8);
-    if (!all.length) return '';
-    return h`<div class="card mt-16">
-      <div class="card-h"><h3>${icon('shield')} Removal requests</h3>
-        <span class="sub">nothing leaves the godown list until you agree</span>
-        <span class="grow"></span><span class="badge ${live.length ? 'critical' : ''}">${numText(live.length)} waiting</span></div>
-      ${live.length ? h`<div class="dq-list">${live.map(dqOpenCard)}</div>`
-        : h`<div class="empty">${icon('check')}<b>Nothing is waiting</b>When the floor asks for an item to go, it appears here with their reason.</div>`}
-      ${done.length ? h`<div class="card-b" style="padding-top:0">
-        <div class="small muted" style="margin:12px 0 8px">Recently decided</div>
-        <div class="dq-list">${done.map(dqDoneCard)}</div></div>` : ''}
-    </div>`;
-  }
-
-  const mineAll = all.filter((r) => String(r.raised_by) === String(S.me.staff_id));
-  const mineLive = mineAll.filter(dqLive);
-  const mineDone = mineAll.filter((r) => !dqLive(r)).slice(0, 5);
-  if (!mineAll.length) return '';
-  return h`<div class="card mt-16">
-    <div class="card-h"><h3>${icon('shield')} Your removal requests</h3>
-      <span class="sub">the admin approves, you finish it</span>
-      <span class="grow"></span><span class="badge ${mineLive.length ? 'warn' : ''}">${numText(mineLive.length)} open</span></div>
-    ${mineLive.length ? h`<div class="dq-list">${mineLive.map(dqMineCard)}</div>`
-      : h`<div class="empty">${icon('check')}<b>Nothing of yours is waiting</b>Everything you asked for has been decided.</div>`}
-    ${mineDone.length ? h`<div class="card-b" style="padding-top:0">
-      <div class="small muted" style="margin:12px 0 8px">Already decided</div>
-      <div class="dq-list">${mineDone.map(dqDoneCard)}</div></div>` : ''}
-  </div>`;
-}
-
-
-/* ==================================================================
-   Taking the list off the screen — spreadsheet or paper.
-
-   Both export exactly what the filters have left on screen, in the
-   order shown, so the sheet in someone's hand and the screen it came
-   from cannot disagree. The filters are printed on the paper for the
-   same reason: a stock list with no statement of what it covers is
-   the kind of document that starts an argument.
-   ================================================================== */
-
-const WH_COLS = [
-  ['Item',        (r) => r.name],
-  ['Type',        (r) => (r.kind === 'sanitary' ? 'Sanitaryware' : 'Tile')],
-  ['Brand',       (r) => r.brand || ''],
-  ['Code',        (r) => r.code || ''],
-  ['Size',        (r) => r.size || ''],
-  ['Where',       (r) => r.location || ''],
-  ['Unit',        (r) => (r.unit === 'piece' ? 'pieces' : 'boxes')],
-  ['In stock',    (r) => Number(r.qty) || 0, 'n'],
-  ['Reorder at',  (r) => (Number(r.reorder) || 0), 'n'],
-  ['Short by',    (r) => whShort(r) || '', 'n'],
-  ['Status',      (r) => whStatusWord(r)],
-  ['Notes',       (r) => r.notes || ''],
-];
-
-ACT['wh-csv'] = () => {
-  const rows = whRows();
-  if (!rows.length) { toast('Nothing to export \u2014 the filters have left the list empty.', 'bad'); return; }
-  downloadFile(
-    `warehouse-stock${whFileTag()}-${ymdOf()}.csv`,
-    toCsv(WH_COLS.map((c) => c[0]), rows.map((r) => WH_COLS.map((c) => c[1](r)))),
-    'text/csv;charset=utf-8');
-  toast(`${numText(rows.length)} items exported.`, 'good');
-};
-
-/* Rendered into #print-root and handed to the browser; "Save as PDF" in
-   the print dialog is the PDF. The page footer lives in the @page margin
-   boxes — the only way to get a true "Page n of m". */
-ACT['wh-pdf'] = async () => {
-  const rows = whRows();
-  if (!rows.length) { toast('Nothing to print \u2014 the filters have left the list empty.', 'bad'); return; }
-  const root = $('#print-root');
-  if (!root) { toast('Printing is not available here.', 'bad'); return; }
-
-  const boxes = sum(rows.filter((r) => r.kind !== 'sanitary'), (r) => Number(r.qty) || 0);
-  const pieces = sum(rows.filter((r) => r.kind === 'sanitary'), (r) => Number(r.qty) || 0);
-  const lows = rows.filter(whIsLow);
-  const outs = rows.filter((r) => (Number(r.qty) || 0) <= 0);
-  const company = (S.settings && S.settings.company_name) || 'Sani Steels';
-  const who = S.me ? `${S.me.name} (${S.me.staff_id})` : '';
-  const cols = WH_COLS.filter((c) => c[0] !== 'Notes');
-
-  setHtml(root, h`<div class="pr">
-    ${raw(deskPdfPageCss(company + ' \u00b7 Warehouse stock', 'Printed ' + istStamp(nowMs()) + (who ? ' by ' + who : '')))}
-    <h1>Warehouse stock</h1>
-    <div class="small">${company} \u00b7 ${numText(rows.length)} item${rows.length === 1 ? '' : 's'}
-      \u00b7 sorted by ${(WH_SORTS[WH.sort] || WH_SORTS.name)[0].toLowerCase()}</div>
-    <div class="small" style="margin-top:2px"><b>Filters:</b> ${whFilterText()}</div>
-    <div class="small" style="margin-top:2px">Printed ${istStamp(nowMs())}${who ? ' by ' + who : ''}</div>
-
-    <table><thead><tr>
-      ${cols.map((c) => h`<th style="${c[2] === 'n' ? 'text-align:right' : ''}">${c[0]}</th>`)}
-    </tr></thead><tbody>
-      ${rows.map((r) => h`<tr>${cols.map((c) => {
-        const v = c[1](r);
-        const bad = c[0] === 'Status' && v !== 'In stock';
-        return h`<td style="${c[2] === 'n' ? 'text-align:right' : ''}${bad ? ';font-weight:700' : ''}">${
-          c[2] === 'n' ? (v === '' ? '' : numText(v)) : v}</td>`;
-      })}</tr>`)}
-    </tbody><tfoot><tr>
-      <td colspan="${cols.length}" style="padding-top:7px;border-bottom:none">
-        <b>${numText(boxes)}</b> tile box${boxes === 1 ? '' : 'es'} \u00b7
-        <b>${numText(pieces)}</b> sanitary piece${pieces === 1 ? '' : 's'} \u00b7
-        <b>${numText(lows.length)}</b> at or below reorder \u00b7
-        <b>${numText(outs.length)}</b> out of stock
-      </td></tr></tfoot></table>
-
-    <div class="ff-foot small" style="margin-top:10px;color:#666">
-      ${company} \u00b7 Warehouse stock \u00b7 printed ${istStamp(nowMs())}${who ? ' by ' + who : ''}
-    </div>
-  </div>`);
-
-  await sleep(60);
-  const before = document.title;
-  let done = false;
-  const restore = () => { if (done) return; done = true; document.title = before; };
-  document.title = `Warehouse-stock${whFileTag()}-${ymdOf()}`;
-  window.addEventListener('afterprint', restore, { once: true });
-  try { window.print(); } finally { setTimeout(restore, 1500); }
-};
+CHG['wh-low'] = (el) => { WH.low = el.checked; renderPage(); };
 
 ACT['wh-new'] = () => whForm(null);
 ACT['wh-edit'] = (el) => whForm(S.t.Stock.get(el.dataset.id) || null);
@@ -16897,7 +16549,14 @@ ACT['qr-pick-all'] = () => {
 
 /** The sheet. Rendered into #print-root and handed to the browser, the way
     every other printed page in this app is — "Save as PDF" in the dialog
-    produces the file. Twenty-four to a page: four across, six down. */
+    produces the file. Twenty-four to a page: four across, six down.
+
+    The line under the square is the BRAND's own code, because that is what is
+    written on the box a storeman is holding. The square itself still carries
+    this app's own code: that one is unique, and 145 brand codes here are
+    shared by more than one product, so a square carrying a brand code would
+    be ambiguous on 382 of the tags. A product with no brand code on file
+    falls back to the app's code rather than printing a blank line. */
 ACT['qr-print'] = async () => {
   const st = PAGE_STATE.qrcodes;
   const rows = qrProducts().filter((p) => st.pick[p.qp_id]).sort((a, b) => String(a.code).localeCompare(String(b.code)));
@@ -16910,7 +16569,8 @@ ACT['qr-print'] = async () => {
     ${pg.map((p) => h`<div class="qr-tag">
       <div class="wm">Sani Steels Pvt Ltd</div>
       ${raw(QR.svg(p.code, 144))}
-      <div class="cd">${p.code}</div>
+      ${(() => { const c = String(p.item_code || p.code || '');
+          return h`<div class="cd ${c.length > 20 ? 'cd-xs' : c.length > 13 ? 'cd-sm' : ''}">${c}</div>`; })()}
       <div class="nm">${p.name}</div>
     </div>`)}
     ${new Array(PER_PAGE - pg.length).fill(0).map(() => h`<div class="qr-tag" style="border-style:none"></div>`)}
@@ -17557,32 +17217,193 @@ ACT['ai-key'] = async () => {
 /* ================================================================== 9. scan to quote */
 /* A salesperson points the camera at a tag and the product is on the
    quotation. The lookup is local: QrProducts has already synced. */
-function qrLookup(code) {
-  const want = String(code || '').trim().toUpperCase();
-  if (!want) return null;
-  return qrProducts().find((p) => String(p.code).toUpperCase() === want) || null;
+const qrNorm = (v) => String(v == null ? '' : v).trim().toUpperCase();
+
+/** Everything a scanned or typed code can mean, best match first.
+    Three ways in, in this order:
+      1. the printed alias on a live product — the ordinary case;
+      2. the printed alias on a product since merged away, which hops to the
+         surviving twin, so a tag already stuck on a shelf never dies;
+      3. the brand's own item code, typed by hand off the box. That code is
+         not unique here (145 of them are shared), so this can return several
+         and the caller shows the choice rather than guessing. */
+function qrLookupAll(code) {
+  const want = qrNorm(code);
+  if (!want) return [];
+  const all = [...S.t.QrProducts.values()];
+  /* _viaMerged is written onto the product itself, so last call's note has to
+     go or a later, unrelated search would still claim a merge. */
+  all.forEach((p) => { if (p._viaMerged) delete p._viaMerged; });
+  const live = all.filter((p) => p.status !== 'removed');
+
+  const direct = live.find((p) => qrNorm(p.code) === want);
+  if (direct) return [direct];
+
+  const gone = all.find((p) => qrNorm(p.code) === want);
+  if (gone) {
+    const twin = live.find((p) => qrNorm(p.item_code) && qrNorm(p.item_code) === qrNorm(gone.item_code)
+                                  && qrNorm(p.name) === qrNorm(gone.name))
+              || live.find((p) => qrNorm(p.item_code) && qrNorm(p.item_code) === qrNorm(gone.item_code));
+    if (twin) { twin._viaMerged = gone.code; return [twin]; }
+    return [gone];
+  }
+
+  const byItem = live.filter((p) => qrNorm(p.item_code) === want);
+  if (byItem.length) return byItem;
+
+  return [];
 }
+function qrLookup(code) { return qrLookupAll(code)[0] || null; }
+
+/* ---------------------------------------------------------------- the camera
+
+   Reading a tag off a shelf has to be one tap and no typing, so the camera
+   does the work. Chrome on Android decodes in the browser itself through
+   BarcodeDetector; iPhones have no such thing, so jsqr.min.js is fetched the
+   first time it is needed and never on phones that do not need it. */
+const CAM = { stream: null, raf: 0, stop: false, detector: null, jsqr: null };
+
+function camSupported() {
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+}
+async function camDecoder() {
+  if (CAM.detector || CAM.jsqr) return;
+  try {
+    if ('BarcodeDetector' in window) {
+      const fmts = await window.BarcodeDetector.getSupportedFormats();
+      if (fmts.includes('qr_code')) { CAM.detector = new window.BarcodeDetector({ formats: ['qr_code'] }); return; }
+    }
+  } catch (e) { /* fall through to jsQR */ }
+  if (!window.jsQR) {
+    await new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = './jsqr.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('reader'));
+      document.head.appendChild(sc);
+    });
+  }
+  CAM.jsqr = window.jsQR;
+}
+function camStop() {
+  CAM.stop = true;
+  if (CAM.raf) { cancelAnimationFrame(CAM.raf); CAM.raf = 0; }
+  if (CAM.stream) { CAM.stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); CAM.stream = null; }
+}
+
+ACT['qr-scan'] = () => {
+  if (!camSupported()) { ACT['qr-find'](); toast('This browser has no camera access, so type the code instead.', 'warn'); return; }
+  let last = '';
+  const m = openModal({
+    title: 'Scan a tag',
+    size: 'narrow',
+    body: h`<div class="scanbox">
+        <video id="cam-v" playsinline muted autoplay></video>
+        <div class="scan-ret"></div>
+        <div class="scan-msg" id="cam-msg">Starting the camera…</div>
+      </div>
+      <div id="cam-out" style="margin-top:12px"></div>
+      <div class="row" style="gap:8px;margin-top:10px">
+        <button class="btn sm ghost grow" data-act="qr-find">${icon('search')} Type a code instead</button>
+      </div>`,
+    onClose: camStop,
+    async onMount(mm) {
+      const v = mm.el.querySelector('#cam-v');
+      const msg = mm.el.querySelector('#cam-msg');
+      const out = mm.el.querySelector('#cam-out');
+      const cv = document.createElement('canvas');
+      const say = (t) => setHtml(msg, h`${t}`);
+
+      const show = (code) => {
+        const hits = qrLookupAll(code);
+        if (!hits.length) {
+          setHtml(out, h`<div class="banner warn">${icon('alert')}<div class="grow">
+            <b>${code}</b> is not a code this app knows.</div></div>`);
+          return;
+        }
+        if (navigator.vibrate) { try { navigator.vibrate(35); } catch (e) {} }
+        setHtml(out, h`${hits.length > 1 ? h`<div class="small muted" style="margin-bottom:6px">${numText(hits.length)} products carry that code:</div>` : ''}
+          ${hits.slice(0, 6).map((p) => h`<div class="card hit"><div class="card-b">
+            <div class="hit-code">${p.item_code || p.code}</div>
+            <b>${p.name}</b>
+            <div class="small muted">${[p.brand_code, p.series, p.size].filter(Boolean).join(' · ')}</div>
+            <div class="row between" style="margin-top:8px;align-items:center">
+              <b style="font-size:17px">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}</b>
+              <span class="small muted">per ${p.unit || 'pc'}${p.item_code ? '' : ' · no brand code on file'}</span></div>
+            ${p._viaMerged ? h`<div class="small muted" style="margin-top:6px">Tag ${p._viaMerged} was merged into this product.</div>` : ''}
+          </div></div>`)}`);
+      };
+
+      try { await camDecoder(); } catch (e) {
+        say('The reader could not load. Type the code instead.'); return;
+      }
+      try {
+        CAM.stop = false;
+        CAM.stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+        v.srcObject = CAM.stream;
+        await v.play();
+        say('Hold a tag in the frame');
+      } catch (e) {
+        say(e && e.name === 'NotAllowedError'
+          ? 'Camera permission was refused. Allow it for this site, or type the code.'
+          : 'No camera could be opened. Type the code instead.');
+        return;
+      }
+
+      /* Eight looks a second is plenty for a tag held still, and leaves the
+         phone's battery and the rest of the page alone. */
+      let busy = false, t0 = 0;
+      const tick = async (t) => {
+        if (CAM.stop) return;
+        CAM.raf = requestAnimationFrame(tick);
+        if (busy || t - t0 < 125 || v.readyState < 2) return;
+        t0 = t; busy = true;
+        try {
+          let found = '';
+          if (CAM.detector) {
+            const r = await CAM.detector.detect(v);
+            if (r && r.length) found = r[0].rawValue;
+          } else {
+            const w = 480, hh = Math.round(v.videoHeight / v.videoWidth * 480) || 480;
+            cv.width = w; cv.height = hh;
+            const ctx = cv.getContext('2d', { willReadFrequently: true });
+            ctx.drawImage(v, 0, 0, w, hh);
+            const r = CAM.jsqr(ctx.getImageData(0, 0, w, hh).data, w, hh, { inversionAttempts: 'dontInvert' });
+            if (r && r.data) found = r.data;
+          }
+          if (found && found !== last) { last = found; say('Scanned ' + found); show(found); }
+        } catch (e) { /* a bad frame is not worth stopping for */ }
+        busy = false;
+      };
+      CAM.raf = requestAnimationFrame(tick);
+    },
+  });
+  return m;
+};
 ACT['qr-find'] = () => {
   openModal({
     title: 'Find by code',
     size: 'narrow',
-    body: h`<div class="pin-field">${icon('qr')}<input id="qf-code" type="text" placeholder="PYD-4DC-3018" autocomplete="off" style="text-transform:uppercase"></div>
+    body: h`<div class="pin-field">${icon('qr')}<input id="qf-code" type="text" placeholder="Brand code or tag code" autocomplete="off" style="text-transform:uppercase"></div>
       <div id="qf-out" style="margin-top:12px"></div>
-      <p class="small muted" style="margin:10px 2px 0">Type the code printed under the square, or scan it with the phone's own camera and paste it here.</p>`,
+      <p class="small muted" style="margin:10px 2px 0">Type either the brand's own code off the box, or the code printed on the tag.</p>
+      <div class="row" style="margin-top:10px"><button class="btn sm primary grow" data-act="qr-scan">${icon('camera')} Scan with the camera</button></div>`,
     onMount(m) {
       const inp = m.el.querySelector('#qf-code');
       const out = m.el.querySelector('#qf-out');
       const look = () => {
-        const p = qrLookup(inp.value);
         if (!inp.value.trim()) { setHtml(out, h``); return; }
-        if (!p) { setHtml(out, h`<div class="small muted">No product carries that code.</div>`); return; }
-        setHtml(out, h`<div class="card"><div class="card-b">
-          <b>${p.name}</b>
-          <div class="small muted">${p.brand_code || ''}${p.series ? ' · ' + p.series : ''}${p.item_code ? ' · item ' + p.item_code : ''}</div>
-          <div class="row between" style="margin-top:8px;align-items:center">
-            <b style="font-size:17px">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}</b>
-            <span class="small muted">per ${p.unit || 'pc'}</span></div>
-        </div></div>`);
+        const hits = qrLookupAll(inp.value);
+        if (!hits.length) { setHtml(out, h`<div class="small muted">No product carries that code.</div>`); return; }
+        setHtml(out, h`${hits.length > 1 ? h`<div class="small muted" style="margin-bottom:6px">${numText(hits.length)} products carry that code:</div>` : ''}
+          ${hits.slice(0, 6).map((p) => h`<div class="card hit"><div class="card-b">
+            <div class="hit-code">${p.item_code || p.code}</div>
+            <b>${p.name}</b>
+            <div class="small muted">${[p.brand_code, p.series, p.size].filter(Boolean).join(' · ')}</div>
+            <div class="row between" style="margin-top:8px;align-items:center">
+              <b style="font-size:17px">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}</b>
+              <span class="small muted">per ${p.unit || 'pc'}</span></div>
+            ${p._viaMerged ? h`<div class="small muted" style="margin-top:6px">Tag ${p._viaMerged} was merged into this product.</div>` : ''}
+          </div></div>`)}`);
       };
       inp.addEventListener('input', debounce(look, 150));
       setTimeout(() => inp.focus(), 40);
