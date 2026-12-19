@@ -16280,6 +16280,133 @@ function qrProducts() {
 }
 function qrMayEdit() { return isReception() || isAdmin(); }
 
+/* ==================================================================
+   The same brand code on more than one product.
+
+   Price tags are read off a shelf a rack at a time, and a concealed
+   body looks like every other concealed body, so the same item gets
+   captured again from a different photograph. Left alone it becomes
+   two tags on two shelves for one product — and where the two rows
+   disagree on price, two different answers to the same customer.
+
+   Detection is deliberately looser than lookup: lookup only trims and
+   uppercases, so 20740IN-A-NA and 20740IN-ANA are two codes to it and
+   one typing slip to anybody looking at them. Here the dashes, spaces
+   and case all go, which is what catches that pair.
+
+   Removing a duplicate is safe even after its tag is printed: the row
+   is marked removed rather than deleted, and a scan of the dead alias
+   hops to the surviving twin. ================================== */
+function qpDupKey(p) {
+  return String(p.item_code == null ? '' : p.item_code).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+/** Groups of two or more live products sharing a brand code, worst first. */
+function qpDupGroups() {
+  const by = new Map();
+  for (const p of qrProducts()) {
+    if (p.status === 'removed') continue;
+    const k = qpDupKey(p);
+    if (!k) continue;
+    if (!by.has(k)) by.set(k, []);
+    by.get(k).push(p);
+  }
+  return [...by.values()]
+    .filter((g) => g.length > 1)
+    .map((g) => g.slice().sort((a, b) => String(a.code).localeCompare(String(b.code))))
+    .sort((a, b) => b.length - a.length || String(a[0].item_code).localeCompare(String(b[0].item_code)));
+}
+/** The prices in a group, as distinct whole rupees. More than one means the
+    same code would quote two different figures. */
+function qpDupPrices(g) {
+  return [...new Set(g.map((p) => Math.round(Number(p.price) || 0)))].sort((a, b) => a - b);
+}
+
+/** One card per clash. The rows sit side by side with their prices and print
+    dates, because choosing which to keep is a judgement about which figure is
+    right, not a tidying-up. */
+function qpDupView() {
+  const groups = qpDupGroups();
+  if (!groups.length) {
+    return h`<div class="card"><div class="card-b"><div class="empty">${icon('check')}
+      <b>No brand code is on two products</b>Every product here carries a code of its own.</div></div></div>`;
+  }
+  const may = qrMayEdit();
+  return h`<div class="grid g-1">${groups.map((g) => {
+    const prices = qpDupPrices(g);
+    const clash = prices.length > 1;
+    const printed = g.filter((p) => p.qr_at).length;
+    const b = qrBrandById(g[0].brand_id);
+    return h`<div class="card">
+      <div class="card-h">
+        <h3 class="mono" style="font-size:15px">${g[0].item_code}</h3>
+        <span class="badge">${(b && b.name) || g[0].brand_code || 'no brand'}</span>
+        <span class="badge ${clash ? 'critical' : ''}">${numText(g.length)} products</span>
+        ${printed ? h`<span class="badge warn">${numText(printed)} printed</span>` : ''}
+        <span class="grow"></span>
+      </div>
+      <div class="card-b">
+        ${clash ? h`<div class="banner danger" style="margin:0 0 10px">${icon('alert')}<div class="grow">
+          <b>These disagree on price: ${prices.map((v) => inr(v * 100)).join(' and ')}.</b>
+          A customer gets whichever figure the scanned tag happens to carry. Keep the row with the right price.</div></div>` : ''}
+        <table class="tbl"><thead><tr>
+          <th>Tag code</th><th>Product</th><th class="n">Price</th><th>Source</th><th>Printed</th><th></th>
+        </tr></thead><tbody>
+          ${g.map((p) => h`<tr>
+            <td class="mono small">${p.code}</td>
+            <td><b>${p.name || '—'}</b>${p.series ? h`<div class="small muted">${p.series}</div>` : ''}</td>
+            <td class="n ${clash ? 'b' : ''}">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}</td>
+            <td class="small">${p.source || 'typed'}</td>
+            <td class="small">${p.qr_at ? niceDate(String(p.qr_at).slice(0, 10)) : '—'}</td>
+            <td class="n" style="white-space:nowrap">
+              ${may ? h`<button class="btn sm" data-act="qp-keep" data-id="${p.qp_id}"
+                   title="Keep this one and remove the other ${plural(g.length - 1, 'row', 'rows')}">${icon('check')} Keep this</button>
+                 <button class="btn sm ghost" data-act="qr-prod-edit" data-id="${p.qp_id}">${icon('edit')}</button>` : ''}
+            </td></tr>`)}
+        </tbody></table>
+        ${may ? h`<p class="small muted" style="margin:10px 0 0">Keeping one marks the other
+          ${plural(g.length - 1, 'row', 'rows')} removed. ${printed
+            ? 'Tags already printed for them keep working — a scan hops to the row you kept.'
+            : 'Nothing has been printed for these yet.'}</p>` : ''}
+      </div></div>`;
+  })}</div>`;
+}
+
+ACT['qp-dupes'] = () => {
+  const st = PAGE_STATE.qrproducts;
+  st.dupes = !st.dupes;
+  renderPage();
+};
+
+/** Keep one row of a clash and retire the rest. */
+ACT['qp-keep'] = async (el) => {
+  const keep = S.t.QrProducts.get(el.dataset.id);
+  if (!keep) { toast('That product is no longer here.', 'bad'); return; }
+  const key = qpDupKey(keep);
+  const others = qrProducts().filter((p) => p.status !== 'removed' && p.qp_id !== keep.qp_id && qpDupKey(p) === key);
+  if (!others.length) { toast('Nothing left to remove on that code.', 'good'); renderPage(); return; }
+  const printed = others.filter((p) => p.qr_at).length;
+  const ok = await confirmBox(
+    `Keep ${keep.name || keep.code}?`,
+    `${plural(others.length, 'The other row', 'The other rows')} on ${keep.item_code} will be marked removed` +
+    (printed
+      ? `, and ${plural(printed, 'the tag already printed for it', 'the tags already printed for them')} will scan through to this one instead.`
+      : '. Nothing has been printed for them.') +
+    ` The price kept is ${keep.price ? inr(Math.round(Number(keep.price) * 100)) : 'the one on this row'}.`,
+    { ok: 'Keep this one', danger: true });
+  if (!ok) return;
+  busy(el, true, 'Merging…');
+  let done = 0;
+  try {
+    for (const p of others) { await write('deleteQrProduct', { qp_id: p.qp_id }); done += 1; }
+    toast(`Kept ${keep.name || keep.code} — ${plural(done, 'row', 'rows')} removed.`, 'good', 6000);
+  } catch (e) {
+    toast(done ? `${plural(done, 'row', 'rows')} removed, then: ` + errMsg(e) : errMsg(e), 'bad', 9000);
+  }
+  busy(el, false);
+  renderPage();
+};
+
+
 /** Everything the list screens filter on, in one place so Products and the QR
     screen cannot drift apart. */
 function qrFilter(rows, st) {
@@ -16387,6 +16514,20 @@ PAGES.qrproducts = {
         </div>
       </div>
 
+      ${(() => {
+        const groups = qpDupGroups();
+        if (!groups.length) return '';
+        const rowsIn = groups.reduce((n, g) => n + g.length, 0);
+        const clash = groups.filter((g) => qpDupPrices(g).length > 1).length;
+        const printed = groups.reduce((n, g) => n + g.filter((x) => x.qr_at).length, 0);
+        return h`<div class="banner ${clash ? 'danger' : 'warn'}" style="margin-bottom:14px">${icon('alert')}<div class="grow">
+          <b>${plural(groups.length, 'brand code is', 'brand codes are')} on ${numText(rowsIn)} products.</b>
+          ${clash ? h` <b>${plural(clash, 'one of them disagrees', 'of them disagree')} on price</b> — the same code would quote two different figures.` : ''}
+          ${printed ? h` ${numText(printed)} of these ${printed === 1 ? 'has' : 'have'} already been printed.` : ' None of them are printed yet, so this is free to fix now.'}
+        </div>
+        <button class="btn sm" data-act="qp-dupes">${st.dupes ? 'Back to the list' : 'Review them'}</button></div>`;
+      })()}
+
       <div class="card" style="margin-bottom:14px"><div class="card-b">
         <div class="row wrap" style="gap:10px">
           <label class="top-search" style="flex:1 1 260px;margin:0">${icon('search', 'sm')}
@@ -16407,7 +16548,7 @@ PAGES.qrproducts = {
         </div>
       </div></div>
 
-      ${rows.length ? h`<div class="card"><div class="card-b flush"><table class="tbl">
+      ${st.dupes ? qpDupView() : rows.length ? h`<div class="card"><div class="card-b flush"><table class="tbl">
         <thead><tr><th>Code</th><th>Product</th><th>Brand</th><th class="n">Price</th><th>Source</th><th>Tag</th><th></th></tr></thead>
         <tbody>${rows.slice(0, 400).map((p) => h`<tr>
           <td><span class="mono" style="font-weight:700">${p.code}</span>
