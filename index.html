@@ -8192,6 +8192,10 @@ PAGES.quote = {
       ${S.catalogueFrom !== 'seed' && !S.products.length ? h`<div class="banner warn">${icon('box')}<div class="grow">No products yet. ${isAdmin() ? raw('Load the price list into the Sheet first.') : 'Ask the admin to load the price list.'}</div>${isAdmin() ? h`<button class="btn sm warn" data-act="seed-products">Load price list</button>` : ''}</div>` : ''}
       <div class="grid g-quote">
         <div class="col" style="gap:16px">
+          <div class="card scan-cta"><div class="card-b">
+            <button class="btn primary" style="width:100%" data-act="qr-scan">${icon('qr')} Scan a shelf tag</button>
+            <div class="small muted" style="text-align:center;margin-top:7px">Point the camera at the tag on the product and it goes straight onto this quotation.</div>
+          </div></div>
           <div class="card"><div class="card-h"><h3>${icon('search')} Find a tile</h3><span class="sub">${numText(S.products.filter((p) => p.active !== false).length)} designs</span></div>
             <div class="card-b">
               <div class="search-box">${icon('search')}<input class="input" id="q-search" type="search" placeholder='Design, series or size — "dura 800x1600", "statuario", "80x160"' value="${st.query || ''}" autocomplete="off" data-inp="q-search"></div>
@@ -17255,6 +17259,93 @@ function qrLookupAll(code) {
 }
 function qrLookup(code) { return qrLookupAll(code)[0] || null; }
 
+/* --------------------------------------------------------- scan onto a quote
+
+   A scanned tag carries the brand's own code, and for Jaquar and Kohler that
+   code is in the price list this app already ships — 283 of the 311 Jaquar
+   tags and 118 of the 148 Kohler ones. Where it matches, the line is built
+   from the real catalogue entry, so it arrives with its dealer price, its
+   rate scheme and its GST exactly as it would from the Sanitaryware screen.
+   Grohe and Aquant are not on either list, so those fall back to the single
+   price captured off the tag. */
+async function qrJkReady() {
+  try { await jkLoad('J'); } catch (e) {}
+  try { await jkLoad('K'); } catch (e) {}
+}
+function qrJkMatch(p) {
+  const k = qrNorm(p.item_code);
+  if (!k || !window.JK) return null;
+  const jq = window.JK.JQ || [];
+  for (let i = 0; i < jq.length; i++) if (qrNorm(jq[i][0]) === k) return jkProduct('J', i, jkRateDefault('JAQUAR').id);
+  const ko = window.JK.KO || [];
+  for (let i = 0; i < ko.length; i++) if (qrNorm(ko[i][0]) === k) return jkProduct('K', i, jkRateDefault('KOHLER').id);
+  return null;
+}
+
+/** A tag with no catalogue entry behind it. One price was captured off the
+    tag and that is all there is: no dealer price, so no below-DP floor to
+    check against, and the figure is read as a printed price with GST already
+    in it — which is what a showroom tag shows. */
+function qrSynthPiece(p) {
+  const paise = Math.round(Number(p.price || 0) * 100);
+  const b = qrBrandById(p.brand_id);
+  return {
+    id: p.item_code || p.code,
+    brand: (b && b.name) || p.brand_code || 'Sanitaryware',
+    series: p.series || '', design: p.name || p.item_code || p.code, size: p.size || '',
+    pcs: 1, sqft: 0, basis: 'piece',
+    dp_sqft: null, mop_sqft: null, dp_box: null, mop_box: paise,
+    gst_bp: gstBp(), gst_basis: 'inclusive',
+    rates: { mrp: paise }, rate_basis: 'MRP', rate_label: 'Tag price', floor_label: '',
+    alias: p.code, img: '',
+  };
+}
+
+/** Room and quantity for a tag with no catalogue entry, then onto the draft. */
+function qrAddModal(prod, tag, done) {
+  const m = openModal({
+    title: prod.design, size: 'narrow',
+    body: h`<div class="grid g-1">
+      <div class="row" style="gap:8px;flex-wrap:wrap"><span class="badge">${prod.brand}</span>${prod.series ? h`<span class="badge">${prod.series}</span>` : ''}</div>
+      <div class="small muted">Code ${prod.id}</div>
+      <label class="field"><span>Where is it going?</span>
+        <input class="input" id="qa-room" placeholder="Master bath, Guest toilet…" value="${(typeof JK_STATE !== 'undefined' && JK_STATE.lastRoom) || ''}"></label>
+      <label class="field"><span>How many pieces?</span>
+        <input class="input tnum big" id="qa-qty" inputmode="numeric" value="1"></label>
+      <div class="banner info">${icon('info')}<div class="grow">
+        ${prod.mop_box ? h`Tag price ${inr(prod.mop_box)}, read as GST-inclusive.` : h`This tag has no price on file — set the rate on the line after adding.`}
+        This brand is not on a dealer price list here, so the line has no below-cost check.</div></div>
+    </div>`,
+    foot: h`<button class="btn" data-x="cancel">Cancel</button>
+           <button class="btn primary" id="qa-ok">${icon('plus')} Add to quotation</button>`,
+  });
+  $('#qa-ok', m.el).onclick = () => {
+    const room = String($('#qa-room', m.el).value || '').trim() || 'Sanitaryware';
+    const qty = Math.max(1, Math.round(Number($('#qa-qty', m.el).value) || 1));
+    addPieceLine(prod, room, qty);
+    m.close();
+    toast(prod.design + ' added — ' + plural(qty, 'piece', 'pieces') + '.', 'good');
+    if (done) done();
+  };
+  return m;
+}
+
+/** The scanner's own "add this" button. The catalogue entry wins where there
+    is one, because it prices properly; the tag is the fallback. */
+ACT['qr-to-quote'] = async (el) => {
+  const code = el.dataset.code || '';
+  const tag = qrLookupAll(code)[0];
+  if (!tag) { toast('That code is not in the app.', 'bad'); return; }
+  el.disabled = true; setHtml(el, h`<span class="spin"></span> Looking it up`);
+  await qrJkReady();
+  const real = qrJkMatch(tag);
+  el.disabled = false; setHtml(el, h`${icon('plus')} Add to quotation`);
+  /* The quotation panel is only on screen when the salesperson scanned from
+     the quotation itself; everywhere else there is nothing to repaint. */
+  const after = () => { if ($('#q-panel')) renderPanel(); };
+  if (real) jkAddModal(real, after); else qrAddModal(qrSynthPiece(tag), tag, after);
+};
+
 /* ---------------------------------------------------------------- the camera
 
    Reading a tag off a shelf has to be one tap and no typing, so the camera
@@ -17329,6 +17420,7 @@ ACT['qr-scan'] = () => {
               <b style="font-size:17px">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}</b>
               <span class="small muted">per ${p.unit || 'pc'}${p.item_code ? '' : ' · no brand code on file'}</span></div>
             ${p._viaMerged ? h`<div class="small muted" style="margin-top:6px">Tag ${p._viaMerged} was merged into this product.</div>` : ''}
+            <button class="btn primary sm" style="margin-top:10px;width:100%" data-act="qr-to-quote" data-code="${p.code}">${icon('plus')} Add to quotation</button>
           </div></div>`)}`);
       };
 
@@ -17403,6 +17495,7 @@ ACT['qr-find'] = () => {
               <b style="font-size:17px">${p.price ? inr(Math.round(Number(p.price) * 100)) : '—'}</b>
               <span class="small muted">per ${p.unit || 'pc'}</span></div>
             ${p._viaMerged ? h`<div class="small muted" style="margin-top:6px">Tag ${p._viaMerged} was merged into this product.</div>` : ''}
+            <button class="btn primary sm" style="margin-top:10px;width:100%" data-act="qr-to-quote" data-code="${p.code}">${icon('plus')} Add to quotation</button>
           </div></div>`)}`);
       };
       inp.addEventListener('input', debounce(look, 150));
